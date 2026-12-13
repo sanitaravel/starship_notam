@@ -138,3 +138,30 @@ def test_interleaved_per_day_windows_pair_each_day_with_own_window():
         "Октябрь 01, 12:34 - 16:12",
         "Октябрь 02, 12:20 - 15:58",
     ]
+
+
+def test_day_month_to_day_month_range_expands_every_day():
+    """A0119/26 (FIMM, Starship FLT-16 re-entry) regression.
+
+    ``20 DEC TO 26 DEC`` is a range: the primary day plus every backup day
+    must be listed, not just the two endpoints.
+    """
+    start = datetime(2026, 12, 20, 21, 8, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 26, 23, 30, tzinfo=timezone.utc)
+    d = "20 DEC TO 26 DEC  2108 - 2330 DAILY"
+    assert parse_notam_windows(d, start, end) == [
+        f"Декабрь {day}, 21:08 - 23:30" for day in range(20, 27)
+    ]
+
+
+def test_day_month_to_range_crosses_month_and_year():
+    """``DD MON TO DD MON`` uses real month lengths across a year boundary."""
+    start = datetime(2026, 12, 30, 21, 8, tzinfo=timezone.utc)
+    end = datetime(2027, 1, 2, 23, 30, tzinfo=timezone.utc)
+    d = "30 DEC TO 02 JAN 2108-2330 DAILY"
+    assert parse_notam_windows(d, start, end) == [
+        "Декабрь 30, 21:08 - 23:30",
+        "Декабрь 31, 21:08 - 23:30",
+        "Январь 01, 21:08 - 23:30",
+        "Январь 02, 21:08 - 23:30",
+    ]
