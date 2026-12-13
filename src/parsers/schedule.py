@@ -14,7 +14,7 @@ Everything else is an implementation helper.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 
 # Russian month abbreviations for compact date labels (index 1..12).
@@ -107,6 +107,8 @@ def parse_notam_windows(
       the line; each day gets the shared window)
     * ``SEP 26 BTN 1343-1721  27 BTN 1436-1707`` (interleaved: each day carries
       its own window on one line)
+    * ``20 DEC TO 26 DEC 2108 - 2330 DAILY`` (explicit ``DD MON TO DD MON``
+      range; every day in it gets the window, across month/year ends)
     * ``2245-0241`` (bare window, whole period) -> ``22:45 - 02:41``
 
     Returns an empty list when nothing parseable is found (caller falls back
@@ -151,7 +153,9 @@ def parse_notam_windows(
         # line. Segments with a single window (or none) yield one group and
         # behave exactly as before.
         for group in _split_day_window_groups(seg_clean):
-            parsed_month, day_specs, wins = _parse_segment(group, current_month)
+            parsed_month, day_specs, wins = _parse_segment(
+                group, current_month, base.year if base is not None else None
+            )
             if parsed_month is not None:
                 current_month = parsed_month
 
@@ -207,7 +211,36 @@ def _split_day_window_groups(seg: str) -> list[str]:
     return groups or [seg]
 
 
-def _parse_segment(seg: str, current_month: int | None):
+# ``DD MON TO DD MON`` range, e.g. ``20 DEC TO 26 DEC`` (A0119/26, FIMM).
+_TO_RANGE_RE = re.compile(
+    r"(\d{1,2})\s+([A-Z]{3,9})\s+TO\s+(\d{1,2})\s+([A-Z]{3,9})", re.IGNORECASE
+)
+
+
+def _expand_to_range(
+    d1: int, m1: int, d2: int, m2: int, year: int | None
+) -> list[tuple[int, int]]:
+    """Expand ``d1/m1 .. d2/m2`` (inclusive) into ``(day, month)`` pairs.
+
+    Uses real month lengths. ``year`` (from field B) anchors the start; the end
+    rolls into the next year when its month is earlier (``30 DEC TO 02 JAN``).
+    Without a year a non-leap reference year is used. Returns an empty list
+    for an invalid date.
+    """
+    y1 = year if year is not None else 2001
+    y2 = y1 + 1 if (m2, d2) < (m1, d1) else y1
+    try:
+        day, last = date(y1, m1, d1), date(y2, m2, d2)
+    except ValueError:
+        return []
+    out: list[tuple[int, int]] = []
+    while day <= last:
+        out.append((day.day, day.month))
+        day += timedelta(days=1)
+    return out
+
+
+def _parse_segment(seg: str, current_month: int | None, year: int | None = None):
     """Parse one schedule segment into (month, day_specs, windows).
 
     Handles the FAA multi-day layout where several day tokens and day-ranges
@@ -244,6 +277,18 @@ def _parse_segment(seg: str, current_month: int | None):
     # No day tokens -> plain/bare/DLY window segment.
     if not day_part:
         return None, [], windows
+
+    # Explicit "DD MON TO DD MON" range: expand it with real month lengths.
+    m_to = _TO_RANGE_RE.fullmatch(day_part)
+    if m_to:
+        m1 = _MONTH_TOKENS.get(m_to.group(2).upper())
+        m2 = _MONTH_TOKENS.get(m_to.group(4).upper())
+        if m1 is not None and m2 is not None:
+            specs = _expand_to_range(
+                int(m_to.group(1)), m1, int(m_to.group(3)), m2, year
+            )
+            if specs:
+                return m2, specs, windows
 
     day_specs: list[tuple[int, int | None]] = []
     month = current_month
