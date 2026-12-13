@@ -159,6 +159,26 @@ Items it did not reach are posted after the next start.
 If you changed `POSTGRES_USER` or `POSTGRES_DB`, use your values instead of
 `notam` in the commands above.
 
+### Browsing the database in a GUI
+
+The database listens on `127.0.0.1:5432` of the host only (set
+`POSTGRES_HOST_PORT` in `.env` to use another port). To browse it from another
+computer, use a database app with an SSH tunnel (TablePlus, Postico, DBeaver):
+SSH to the server, then connect to host `127.0.0.1`, port `5432`, database
+`notam`.
+
+Log in as a read-only user rather than `notam`: an edited or deleted row can
+make the bot post an item again or skip a new one. Create one once in the
+database shell (`docker compose exec postgres psql -U notam`):
+
+```sql
+CREATE ROLE viewer LOGIN PASSWORD 'ChooseAPassword';
+GRANT CONNECT ON DATABASE notam TO viewer;
+GRANT USAGE ON SCHEMA public TO viewer;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO viewer;
+ALTER DEFAULT PRIVILEGES FOR ROLE notam IN SCHEMA public GRANT SELECT ON TABLES TO viewer;
+```
+
 Data lives in named Docker volumes:
 
 | Volume | Contents |
