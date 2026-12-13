@@ -45,6 +45,10 @@ services:
     image: postgres:17.11-bookworm
     restart: unless-stopped
     logging: *logging
+    # Reachable only from the host itself (e.g. a database GUI over an SSH
+    # tunnel), never from the network.
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-notam}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
