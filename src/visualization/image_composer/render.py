@@ -19,6 +19,41 @@ from src.visualization.image_composer.layout import (
 from src.visualization.map_renderer import AREA_RED, MAP_H, MAP_W, render_map
 
 
+def _lower_blocks_height(notam: dict) -> int:
+    """Height drawn below the details: the time block and the zone line.
+
+    Mirrors the vertical steps of :func:`render_notam_image` after the details.
+    """
+    height = 12  # gap after the details
+    windows = notam.get("windows") or []
+    if windows:
+        height += 4 + 24 + 6 + len(windows) * (24 + 2)
+    else:
+        rows = sum(1 for key in ("start", "end") if notam.get(key))
+        if rows:
+            height += 6 + rows * (24 + 6)
+    height += 12
+    if notam.get("zone") or notam.get("top"):
+        height += 6 + 24 + 6
+    return height
+
+
+def _clip_lines(draw, lines: list[str], font, width: int, max_lines: int) -> list[str]:
+    """Return at most ``max_lines`` of ``lines``, the last ending in "…" if cut."""
+    if len(lines) <= max_lines:
+        return lines
+    kept = lines[:max_lines]
+    last = kept[-1]
+    while last:
+        candidate = last.rstrip() + "…"
+        box = draw.textbbox((0, 0), candidate, font=font)
+        if box[2] - box[0] <= width:
+            break
+        last = last[:-1]
+    kept[-1] = last.rstrip() + "…"
+    return kept
+
+
 def render_notam_image(notam_dict: dict, output_path: str = "notam_sample.png") -> str:
     """Compose the final NOTAM image (canvas + text + map) and save it.
 
@@ -85,6 +120,11 @@ def render_notam_image(notam_dict: dict, output_path: str = "notam_sample.png") 
             cur = test
     if cur:
         lines.append(cur)
+
+    # Cut the details to the lines that fit above the time and zone blocks,
+    # so a long raw E field (a coordinate list) never pushes them off the card.
+    max_lines = max(1, (CANVAS_H - PADDING - left_y - _lower_blocks_height(notam)) // (28 + 4))
+    lines = _clip_lines(draw, lines, details_font, left_w, max_lines)
 
     for ln in lines:
         draw.text((left_x, left_y), ln, font=details_font, fill=WHITE)
