@@ -15,6 +15,7 @@ from __future__ import annotations
 import pytest
 
 from src.data import (
+    amsa_navarea_warnings,
     beach_alerts,
     compass_files,
     faa_activities,
@@ -26,6 +27,7 @@ from src.data import (
     sec_edgar_filings,
     starship_documentaries,
     uscg_bnm_notices,
+    uscg_lnm_notices,
 )
 from src.data.connection import get_connection
 
@@ -128,6 +130,34 @@ USCG_BNM_NOTICE = {
     "link": "https://content.govdelivery.com/accounts/USDHSCG/bulletins/42c8bcc",
 }
 
+USCG_LNM_NOTICE = {
+    "notice_key": "LNM 59523",
+    "msi_uids": ["59523", "59524"],
+    "district": "14",
+    "title": "NAVAREA XII/Space Operations/Hazardous Warning Area/Commercial (Hazardous)",
+    "waterway": "Sector Honolulu; NAVAREA XII",
+    "sub_category": "Hazardous Warning Area",
+    "status": "Approved",
+    "description": "Potential for space debris from the reentry of the Starship-Super Heavy Starship | Flight 16 | Starlink g31-3 Stage 2.",
+    "begin_at": "2026-12-20T00:00:00Z",
+    "end_at": "2027-01-09T23:59:59Z",
+    "modified_at": "2026-12-14T19:46:34Z",
+    "flight": "16",
+    "areas": [{"label": "", "coords": [[30.55, -150.26667], [20.2, -179.11667], [30.55, -150.26667]]}],
+    "windows": [["2026-12-20T20:32:00Z", "2026-12-21T03:16:00Z"]],
+}
+
+AMSA_NAVAREA_WARNING = {
+    "warning_id": "NAVAREA X 135/26",
+    "number": "135/26",
+    "issued_at": "2026-12-12T22:26:00Z",
+    "chart": "AUS4714 - COCOS KEELING ISLANDS TO ILE SAINT PAUL",
+    "text": "SPACE DEBRIS DANGER AREA BOUNDED BY:\n24-57.39S 070-55.71E\n27-29.03S 072-07.66E",
+    "starship": False,
+    "areas": [{"label": "", "coords": [[-24.9565, 70.9285], [-27.483833, 72.127667]]}],
+    "windows": [["2026-12-20T21:08:00Z", "2026-12-20T23:30:00Z"]],
+}
+
 EXPECTED_FAA_ACTIVITY = "192ff71ec0fe2b0074c8070078b237d717641730194a5cebd10e51166606816e"
 EXPECTED_FCC = "1432405b56c7b924a288e7bef4d68246763a5dff16a82152c7514a68f1c79e46"
 EXPECTED_LICENSE = "ca0fa1f8eaeef96e54d4a974b040b0b9baf630f4ce7c82b8ae5c369caadb9600"
@@ -137,6 +167,8 @@ EXPECTED_REGULATIONS_GOV = "19c9521d3e70e2c27fe07cd9136ab0dda475e5489a2f924f1c3c
 EXPECTED_SEC_EDGAR = "1c14e3d59c18ba67834e2214bf09ed83b675768c093a762dd18ca4e4b2f062db"
 EXPECTED_STARSHIP_DOC = "0986d149bab936936ad2e1030c352de91ad0aa4fe214e9f135f9932a8784131a"
 EXPECTED_USCG_BNM = "748624a2e3ab671a68a3b0530e94f42844282219eef442e4b2a4a8352a895785"
+EXPECTED_USCG_LNM = "c31a44308a3e17ada04aec292fa19db2115202e9c88d974c32fa1c57bbf02e17"
+EXPECTED_AMSA_NAVAREA = "1a916337dab24b3739c20bd38372c7c6b84ade51e6d9ca2b3fd1712f63fbacb9"
 
 CASES = [
     (faa_activities.save, FAA_ACTIVITY, "faa_activities", "mission",
@@ -157,6 +189,10 @@ CASES = [
      "starship_documentaries", "episode_id", EXPECTED_STARSHIP_DOC),
     (uscg_bnm_notices.save, USCG_BNM_NOTICE,
      "uscg_bnm_notices", "notice_key", EXPECTED_USCG_BNM),
+    (uscg_lnm_notices.save, USCG_LNM_NOTICE,
+     "uscg_lnm_notices", "notice_key", EXPECTED_USCG_LNM),
+    (amsa_navarea_warnings.save, AMSA_NAVAREA_WARNING,
+     "amsa_navarea_warnings", "warning_id", EXPECTED_AMSA_NAVAREA),
 ]
 
 

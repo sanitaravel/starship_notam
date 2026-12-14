@@ -1,4 +1,4 @@
-"""Turn a stored NOTAM or BNM row into the dict the card is drawn from."""
+"""Turn a stored NOTAM, BNM, LNM or NAVAREA row into the dict the card is drawn from."""
 
 from __future__ import annotations
 
@@ -167,6 +167,94 @@ def bnm_card_data(notice: dict) -> dict:
         "start": None,
         "end": None,
         "windows": windows,
+        "zone": None,
+        "top": None,
+        "area_color": AREA_BLUE,
+    }
+
+
+# At most this many window lines fit under the details on a maritime card.
+_CARD_WINDOW_LIMIT = 7
+
+
+def _card_windows(windows) -> list[str]:
+    """ISO UTC windows -> card lines, the last saying how many were left out."""
+    lines = [
+        line
+        for w in windows or []
+        if len(w) == 2 and (line := _bnm_window_line(*w))
+    ]
+    if len(lines) > _CARD_WINDOW_LIMIT:
+        hidden = len(lines) - (_CARD_WINDOW_LIMIT - 1)
+        lines = lines[: _CARD_WINDOW_LIMIT - 1] + [f"… и ещё {hidden}"]
+    return lines
+
+
+def _card_time(value: str) -> str | None:
+    """ISO UTC -> ``"20.12.2026, 00:00 UTC"``, the NOTAM card style."""
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt.strftime("%d.%m.%Y, %H:%M UTC")
+
+
+def _area_groups(areas) -> list | None:
+    groups = [[tuple(p) for p in area.get("coords") or []] for area in areas or []]
+    return [g for g in groups if g] or None
+
+
+def lnm_card_data(notice: dict) -> dict:
+    """Convert a stored USCG LNM row into the dict the card is drawn from.
+
+    Each polygon is its own group; the two halves of an area split at the
+    180° meridian are drawn side by side. The windows written in the item are
+    listed when there are any, otherwise its validity dates.
+    """
+    flight = str(notice.get("flight") or "").strip()
+    vehicle = f"SPACEX STARSHIP FLT-{flight}" if flight else "SPACEX STARSHIP"
+    text = str(notice.get("description") or "").upper()
+    if "REENTRY" in text or "RE-ENTRY" in text:
+        details = f"ЗОНА ПАДЕНИЯ ОБЛОМКОВ ПРИ ВХОДЕ В АТМОСФЕРУ {vehicle}"
+    else:
+        details = f"ОПАСНЫЕ ЗОНЫ ДЛЯ СУДОВ ПРИ ЗАПУСКЕ {vehicle}"
+
+    uids = [str(u) for u in notice.get("msi_uids") or [] if u]
+    number = "/".join(uids) or str(notice.get("notice_key") or "").removeprefix("LNM ").strip()
+    district = str(notice.get("district") or "").strip()
+    windows = _card_windows(notice.get("windows"))
+    return {
+        "title": "ОПОВЕЩЕНИЕ LNM",
+        "number": number,
+        "details": details,
+        "coords": _area_groups(notice.get("areas")),
+        "radius_nm": None,
+        "meta": f"(ДЛЯ МОРСКОГО ТРАНСПОРТА) USCG D{district}" if district
+        else "(ДЛЯ МОРСКОГО ТРАНСПОРТА) USCG",
+        "author": "@sanitaravel",
+        "start": None if windows else _card_time(notice.get("begin_at") or ""),
+        "end": None if windows else _card_time(notice.get("end_at") or ""),
+        "windows": windows,
+        "zone": None,
+        "top": None,
+        "area_color": AREA_BLUE,
+    }
+
+
+def navarea_card_data(warning: dict) -> dict:
+    """Convert a stored NAVAREA X warning row into the dict the card is drawn from."""
+    vehicle = "SPACEX STARSHIP" if warning.get("starship") else "ВЕРОЯТНО SPACEX STARSHIP"
+    return {
+        "title": "NAVAREA X",
+        "number": warning.get("number") or warning.get("warning_id") or "",
+        "details": f"ЗОНА ПАДЕНИЯ ОБЛОМКОВ ПРИ ВХОДЕ В АТМОСФЕРУ ({vehicle})",
+        "coords": _area_groups(warning.get("areas")),
+        "radius_nm": None,
+        "meta": "(ДЛЯ МОРСКОГО ТРАНСПОРТА) JRCC AUSTRALIA",
+        "author": "@sanitaravel",
+        "start": None,
+        "end": None,
+        "windows": _card_windows(warning.get("windows")),
         "zone": None,
         "top": None,
         "area_color": AREA_BLUE,

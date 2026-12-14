@@ -421,6 +421,13 @@ StarshipDoc_Ep003-4k3.ts
 
 ## 5. NAVCEN Local Notice to Mariners (GeoJSON)
 
+> **Implemented** (`feat/uscg-lnm-amsa-navarea`): `src/scrapers/uscg_lnm_fetcher.py`
+> and `prefill_uscg_lnm.py`. Every file of `spaceOpsPoly_`, `spaceOps_` and
+> `spaceOpsLine_` is read each cycle. Items sharing a description are posted
+> as one notice (`LNM 59523`); such a split pair is drawn from the vertex list
+> in its text, because each half's geometry leaves out the vertices near the
+> meridian. An edited item is posted again, marked as updated.
+
 Researched live on **2026-12-14**, after Avid Space posted Coast Guard LNM item
 **59524** (a Starship Flight 16 reentry area in NAVAREA XII). The bot missed
 it: no BNM feed it reads, nor Sector Honolulu (`USDHSCG_441`), nor the NGA
@@ -578,6 +585,12 @@ Pacific areas are in sections 6 and 7.
 ---
 
 ## 6. Indian Ocean: AMSA NAVAREA X
+
+> **Implemented** (`feat/uscg-lnm-amsa-navarea`): `src/scrapers/amsa_navarea_fetcher.py`
+> and `prefill_amsa_navarea.py`. A warning is kept when it names Starship, or
+> when it is a space-debris re-entry with a vertex inside
+> `AMSA_STARSHIP_BOX` (20–12°S, 92–100°E); such posts are marked as likely
+> Starship.
 
 Researched on **2026-12-14**. The NAVCEN layers in section 5 stop at US
 waters and NAVAREAs IV and XII, so Indian Ocean splashdowns need another

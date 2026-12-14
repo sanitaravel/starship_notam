@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from src.core.logging import logger
 from src.visualization.fonts import load_font
-from src.visualization.image_composer.card_data import bnm_card_data, notam_from_db_row
+from src.visualization.image_composer.card_data import (
+    bnm_card_data,
+    lnm_card_data,
+    navarea_card_data,
+    notam_from_db_row,
+)
 from src.visualization.image_composer.fallback_map import draw_fallback_map
 from src.visualization.image_composer.layout import (
     BG_COLOR,
@@ -280,4 +285,22 @@ def plot_bnm_notice(notice: dict, out_path: str) -> str:
         return render_notam_image(bnm_card_data(notice), output_path=out_path)
     except Exception:
         logger.exception("plot_bnm_notice failed for %s", notice.get("bnm_id"))
+        raise
+
+
+def plot_lnm_notice(notice: dict, out_path: str) -> str:
+    """Blocking helper: render the area card of a USCG Local Notice to Mariners item."""
+    try:
+        return render_notam_image(lnm_card_data(notice), output_path=out_path)
+    except Exception:
+        logger.exception("plot_lnm_notice failed for %s", notice.get("notice_key"))
+        raise
+
+
+def plot_navarea_warning(warning: dict, out_path: str) -> str:
+    """Blocking helper: render the area card of a NAVAREA X warning."""
+    try:
+        return render_notam_image(navarea_card_data(warning), output_path=out_path)
+    except Exception:
+        logger.exception("plot_navarea_warning failed for %s", warning.get("warning_id"))
         raise

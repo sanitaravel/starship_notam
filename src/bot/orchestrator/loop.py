@@ -13,6 +13,7 @@ from functools import partial
 
 from src.bot.discord_webhook import DiscordWebhook
 from src.bot.orchestrator import shutdown
+from src.bot.orchestrator.amsa_navarea import process_amsa_navarea_warnings
 from src.bot.orchestrator.compass import process_compass_files
 from src.bot.orchestrator.faa import process_faa_activities, process_faa_licenses
 from src.bot.orchestrator.fcc_els import process_fcc_els_applications
@@ -35,6 +36,7 @@ from src.bot.orchestrator.starbase import (
 )
 from src.bot.orchestrator.starship_doc import process_starship_documentaries
 from src.bot.orchestrator.uscg_bnm import process_uscg_bnm_notices
+from src.bot.orchestrator.uscg_lnm import process_uscg_lnm_notices
 from src.core import config
 from src.core.logging import logger
 from src.data import init_db
@@ -83,6 +85,8 @@ def _sources(
         ),
         ("sec_edgar", (partial(process_sec_edgar_filings, chat_list),)),
         ("uscg_bnm", (partial(process_uscg_bnm_notices, chat_list),)),
+        ("uscg_lnm", (partial(process_uscg_lnm_notices, chat_list),)),
+        ("amsa_navarea", (partial(process_amsa_navarea_warnings, chat_list),)),
         ("starship_doc", (partial(process_starship_documentaries, chat_list),)),
         (
             "starbase",

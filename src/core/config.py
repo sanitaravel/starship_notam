@@ -82,6 +82,8 @@ DEFAULT_SOURCE_INTERVALS: dict[str, int] = {
     "regulations_gov": 30,
     "sec_edgar": 10,
     "uscg_bnm": 15,
+    "uscg_lnm": 30,
+    "amsa_navarea": 30,
     "starship_doc": 30,
     "starbase": 5,
 }
@@ -265,3 +267,27 @@ USCG_BNM_FEED_URL: str = "https://public.govdelivery.com/topics/{topic}/feed.rss
 # corridor, and Cape Canaveral). Only their SPACE OPERATIONS bulletins about
 # Starship are kept.
 USCG_BNM_TOPICS: tuple = ("USDHSCG_414", "USDHSCG_422")
+
+# --- USCG Local Notices to Mariners (NAVCEN MSI GeoJSON) configuration ---
+
+# Folder of the GeoJSON layers behind the NAVCEN MSI map
+# (https://www.navcen.uscg.gov/msi); fileIndexNew.json lists how many files
+# each layer has ({"spaceOpsPoly_": {"counter": 1, ...}}), each file is
+# <prefix><n>.geojson.
+USCG_LNM_BASE_URL: str = "https://www.navcen.uscg.gov/sites/default/files/msi/"
+USCG_LNM_INDEX_URL: str = USCG_LNM_BASE_URL + "fileIndexNew.json"
+
+# Layers holding Space Operations items: areas, points and lines.
+USCG_LNM_LAYERS: tuple = ("spaceOpsPoly_", "spaceOps_", "spaceOpsLine_")
+
+# --- AMSA NAVAREA X warnings (Indian Ocean) configuration ---
+
+# Every NAVAREA X and AUSCOAST warning in force, as one HTML page.
+AMSA_NAVAREA_URL: str = "https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home"
+
+# NAVAREA X warnings never name the vehicle. A space-debris re-entry warning
+# is taken as Starship when one of its vertices falls in this box around the
+# ship's Indian Ocean splashdown end (south-west of Cocos (Keeling) Islands,
+# where Flights 4-6, 10, 11 and 13 came down):
+# (min_lat, max_lat, min_lon, max_lon) in decimal degrees.
+AMSA_STARSHIP_BOX: tuple = (-20.0, -12.0, 92.0, 100.0)
