@@ -115,3 +115,46 @@ def test_unpaired_dms_token_does_not_break_other_areas():
     # Used to raise RecursionError.
     groups = parse_coord_groups_from_text("1500N06500W-1600N06600W AND 2358S")
     assert groups == [[(15.0, -65.0), (16.0, -66.0)]]
+
+
+# ---------------------------------------------------------------------------
+# Areas under their own label lines
+# ---------------------------------------------------------------------------
+# E field of A4607/26 (Havana FIR): three areas, each under a label line,
+# with no AND between them. Trailing launch dates must not become a polygon.
+CUBA_LABELLED_AREAS = """DANGER ZONE NOTICE DUE TO SPACE LAUNCH FROM BOCA CHICA IN THE
+  AREAS
+    AHA-B2 MUFH
+    2118N08600W 2204N08532W 2151N08517W 2148N08503W 2146N08453W
+    2145N08449W 2132N08357W 2125N08328W 2117N08310W 2116N08308W
+    2116N08301W 2114N08254W 2108N08224W 2042N08100W 2000N07916W
+    2000N07954W 2029N08212W 2053N08407W 2125N08542W 2200N08600W
+    MUFH PT 1
+    2200N08600W 2218N08600W 2156N08453W 2141N08358W 2121N08248W
+    2116N08223W 2106N08143W 2000N07844W 2000N08200W 2024N08349W
+    2109N08534W
+    MUFH PT 2
+    1936N07740W 1834N07454W 1830N07500W 1930N07730W
+  BACKP LAUNCH DATES
+  DIC 20 2100 UTC--DIC 20 2255 UTC
+  JAN 07 2100 UTC--JAN 07 2255 UTC"""
+
+
+def test_label_lines_separate_areas():
+    from src.parsers.coord_parser import parse_coord_groups_from_text
+
+    groups = parse_coord_groups_from_text(CUBA_LABELLED_AREAS)
+
+    assert [len(g) for g in groups] == [20, 11, 4]
+    assert groups[0][0] == (21.3, -86.0)
+    assert groups[1][0] == (22.0, -86.0)
+    assert groups[2][-1] == (19.5, -77.5)
+
+
+def test_single_line_chain_stays_one_area():
+    from src.parsers.coord_parser import parse_coord_groups_from_text
+
+    groups = parse_coord_groups_from_text(
+        "AREA BOUNDED BY 1500N06500W-1600N06600W-1600N06500W SFC-UNL"
+    )
+    assert groups == [[(15.0, -65.0), (16.0, -66.0), (16.0, -65.0)]]
