@@ -76,3 +76,33 @@ def test_multi_word_keyword_matches_in_any_order(saved):
 )
 def test_hyphenated_keyword_variants(text, expected):
     assert notams.matches_keyword(text, "re-entry") is expected
+
+
+CUBA_DANGER_ZONE = (
+    "A4607/26 NOTAMR A4573/26 Q)MUFH/QRDXX/IV/BO/W/000/999/2107N07944W999 "
+    "A)MUFH B)2612202100 C)2701072255 D)20 21 22 04 05 06 07 2100/2255 "
+    "E)DANGER ZONE NOTICE DUE TO SPACE LAUNCH FROM BOCA CHICA IN THE AREAS "
+    "AHA-B2 MUFH 2118N08600W 2204N08532W 2151N08517W F)SFC G)UNL"
+)
+KEY_WEST_AIRFIELD = (
+    "M0573/26 NOTAMN Q) ZMA/QXXXX/IV/NBO/A/000/999/2434N08141W005 A) KNQX "
+    "B) 2612111810 C) 2612212359 E) RWY 08/26 AVBL"
+)
+
+
+def test_boca_chica_is_a_search_keyword():
+    # A4607/26 names no Starship, SpaceX or re-entry: only "Boca Chica".
+    assert "boca chica" in notams._NOTAM_KEYWORDS
+
+
+def test_foreign_boca_chica_launch_notam_is_saved(saved):
+    notams.persist_notam_results(
+        [
+            {"number": "A4607/26", "icao_message": CUBA_DANGER_ZONE},
+            # The search also returns NAS Key West (Boca Chica Field) notices.
+            {"number": "M0573/26", "icao_message": KEY_WEST_AIRFIELD},
+        ],
+        "boca chica",
+    )
+
+    assert saved == ["A4607_26"]

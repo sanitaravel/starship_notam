@@ -171,6 +171,29 @@ def parse_coords_from_text(
         return None
 
 
+_LATLON_PAIR_RE = re.compile(r"\d{4,7}[NS]\s*[,;:/\-\u2013\u2014]?\s*\d{4,7}[EW]", re.IGNORECASE)
+
+
+def _split_labelled_areas(chunk: str) -> list[str]:
+    """Split ``chunk`` into one string per run of coordinate lines.
+
+    A line with letters but no lat/lon pair ends the current run. Only the
+    coordinate lines are kept, so a trailing schedule ("DIC 20 2100 UTC") is
+    never read as decimal coordinates. A chunk without lat/lon pairs is
+    returned whole, for the decimal fallbacks of :func:`_parse_coords`.
+    """
+    lines = chunk.splitlines()
+    if not any(_LATLON_PAIR_RE.search(line) for line in lines):
+        return [chunk]
+    areas: list[list[str]] = [[]]
+    for line in lines:
+        if _LATLON_PAIR_RE.search(line):
+            areas[-1].append(line)
+        elif areas[-1] and re.search(r"[A-Z]", line, re.IGNORECASE):
+            areas.append([])
+    return ["\n".join(a) for a in areas if a]
+
+
 def parse_coord_groups_from_text(
     raw: str,
 ) -> Union[list[list[tuple[float, float]]], None]:
@@ -184,6 +207,15 @@ def parse_coord_groups_from_text(
 
     Each ``AND``-separated chunk is parsed independently so its vertices form
     their own polygon instead of being fused into one self-intersecting ring.
+
+    Within a chunk, a line of text without coordinates between two lines of
+    coordinates also starts a new area. Foreign NOTAMs list areas this way,
+    each under its own label (A4607/26, Havana FIR)::
+
+        AHA-B2 MUFH
+        2118N08600W 2204N08532W ... 2200N08600W
+        MUFH PT 1
+        2200N08600W 2218N08600W ... 2109N08534W
 
     Returns:
         - A list of groups, where each group is a list of ``(lat, lon)`` pairs.
@@ -202,9 +234,10 @@ def parse_coord_groups_from_text(
 
     groups: list[list[tuple[float, float]]] = []
     for chunk in chunks:
-        res = _parse_coords(chunk)
-        if res:
-            groups.append([tuple(p) for p in res])
+        for area in _split_labelled_areas(chunk):
+            res = _parse_coords(area)
+            if res:
+                groups.append([tuple(p) for p in res])
 
     if not groups:
         return None
