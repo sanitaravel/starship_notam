@@ -25,6 +25,8 @@ def test_defaults():
         "regulations_gov": 30,
         "sec_edgar": 10,
         "uscg_bnm": 15,
+        "uscg_lnm": 30,
+        "amsa_navarea": 30,
         "starship_doc": 30,
         "starbase": 5,
     }

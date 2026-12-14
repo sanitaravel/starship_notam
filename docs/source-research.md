@@ -14,6 +14,9 @@ Federal Register is already implemented (`feat/federal-register`).
 | [USCG Broadcast Notices to Mariners](#2-uscg-broadcast-notices-to-mariners) | Maritime hazard areas for every Starship flight, with coordinates and launch windows | RSS, no key | Medium (coordinate parsing, map card) |
 | [SEC EDGAR](#3-sec-edgar-spacex-spcx) | SpaceX's filings as a public company (8-K, 10-Q, 10-K) | JSON / Atom, no key | Small |
 | [SpaceX Starship documentary](#4-spacex-starship-documentary) | New episodes of SpaceX's Starship documentary series | HLS playlists at guessable URLs, no key | Small |
+| [NAVCEN Local Notice to Mariners (GeoJSON)](#5-navcen-local-notice-to-mariners-geojson) | Coast Guard space-operations areas for US waters and NAVAREAs IV and XII, including Pacific reentry areas that no BNM feed carries | Static GeoJSON, no key | Medium (antimeridian, Pacific map extent, edited items) |
+| [AMSA NAVAREA X](#6-indian-ocean-amsa-navarea-x) | Indian Ocean splashdown and debris corridors | HTML text page, no key | Medium (no vehicle name, geographic filter) |
+| [NAVAREA XV / XIV](#7-south-pacific-near-chile-navarea-xv--xiv) | South Pacific (Chile, Point Nemo) | Official pages block plain clients | Not worth building yet |
 
 ---
 
@@ -165,10 +168,14 @@ Other options checked and rejected:
   returns 404; only single bulletin pages are public.
 - Email subscription plus IMAP works but is unnecessary now that RSS exists.
 - NAVCEN's LNM API is "coming soon" according to its FAQ. The weekly LNM
-  PDFs cover the same notices with a delay.
+  PDFs cover the same notices with a delay. The LNM items themselves are
+  published as GeoJSON, though: see
+  [section 5](#5-navcen-local-notice-to-mariners-geojson).
 - The NGA MSI API (`msi.nga.mil/api/publications/broadcast-warn`, NAVAREA
-  IV/XII, HYDROPAC/HYDROLANT) responds only to a browser User-Agent, and its
-  newest warning is from 2024. It looks frozen, so don't use it.
+  IV/XII, HYDROPAC/HYDROLANT) responds only to a browser User-Agent. On
+  2026-12-14 it returned a 503 "under maintenance" page, whose plain-text
+  fallback lists (`msi.nga.mil/apology_objects/DailyMem{IV,XII,PAC,LAN,ARC}.txt`)
+  are current but carry no Starship warnings. Don't use it.
 
 ### Filtering
 
@@ -409,3 +416,288 @@ StarshipDoc_Ep003-4k3.ts
 - **Interval:** 30 minutes (`STARSHIP_DOC_INTERVAL_MINUTES`).
 - **First run:** `prefill_starship_doc.py --if-empty` probes from episode 1
   and marks every released episode as posted.
+
+---
+
+## 5. NAVCEN Local Notice to Mariners (GeoJSON)
+
+> **Implemented** (`feat/uscg-lnm-amsa-navarea`): `src/scrapers/uscg_lnm_fetcher.py`
+> and `prefill_uscg_lnm.py`. Every file of `spaceOpsPoly_`, `spaceOps_` and
+> `spaceOpsLine_` is read each cycle. Items sharing a description are posted
+> as one notice (`LNM 59523`); such a split pair is drawn from the vertex list
+> in its text, because each half's geometry leaves out the vertices near the
+> meridian. An edited item is posted again, marked as updated. Items under
+> `NAVAREA IV` (`USCG_LNM_SKIPPED_WATERWAYS`) are left out: they repeat the
+> Heartland BNM's Gulf hazard areas, which the BNM source posts with their
+> cancellation. The launch-window and Laguna Madre reentry items are kept.
+
+Researched live on **2026-12-14**, after Avid Space posted Coast Guard LNM item
+**59524** (a Starship Flight 16 reentry area in NAVAREA XII). The bot missed
+it: no BNM feed it reads, nor Sector Honolulu (`USDHSCG_441`), nor the NGA
+NAVAREA XII list carried it.
+
+LNM items are the Coast Guard's own records behind the weekly LNM PDFs. Each
+has a numeric id (`MSI_UID`); that is the "LNM 59524" trackers quote. They
+are not BNMs and have no GovDelivery feed.
+
+### Access: static GeoJSON (no key)
+
+The NAVCEN MSI map (<https://www.navcen.uscg.gov/msi>) loads plain GeoJSON
+files that anyone can download with `requests`. No browser and no key are
+needed; the files are served with `Content-Type: application/geo+json` and a
+`Last-Modified` header.
+
+- Index: `https://www.navcen.uscg.gov/sites/default/files/msi/fileIndexNew.json`
+  maps each layer prefix to `{"counter": <number of files>, "timestamp": <unix>}`.
+  Layers with over 1000 features are split into `_1`, `_2`, … files.
+- Layer file: `https://www.navcen.uscg.gov/sites/default/files/msi/{prefix}{n}.geojson`,
+  for example `spaceOpsPoly_1.geojson`.
+- `www.navcen.uscg.gov` answers with a 301 to `navcen.uscg.gov:443`; follow
+  redirects.
+- Both files were regenerated around 22:00 UTC on 2026-12-14 (index
+  timestamps within a few minutes of each other), so the data is close to
+  live. The exact schedule is unknown; polling every 15–30 minutes is enough.
+
+Space items live in three layers: `spaceOpsPoly_` (areas, 9 features on
+2026-12-14), `spaceOps_` (points, 1 feature) and `spaceOpsLine_` (empty).
+All 40 non-buoy, non-light-list layers were checked; Starship appeared only in
+`spaceOpsPoly_1`. The whole space layer is 20 KB.
+
+### Feature format
+
+Each feature is a GeoJSON `Feature` with the polygon as `geometry` and these
+`properties` (LNM 59524, abridged):
+
+```json
+{
+  "MSI_UID": 59524,
+  "ATU": 14,
+  "TITLE": "NAVAREA XII/Space Operations/Hazardous Warning Area/Commercial (Hazardous)",
+  "STATUS": "Approved",
+  "MSI_GROUP": "Space Operations",
+  "SUB_CATEGORY": "Hazardous Warning Area",
+  "TYPE": "Commercial (Hazardous)",
+  "WATERWAY_NAME": "NAVAREA XII",
+  "MRN": "urn:mrn:iala:wwy:us:navXII",
+  "CREATE_DATE": 1796252123000,
+  "MODIFIED_DATE": 1797277594000,
+  "BEGIN_DATE": 1797724800000,
+  "END_DATE": 1799539199000,
+  "DESCRIPTION": "Potential for space debris from the reentry of the Starship-Super Heavy Starship | Flight 16 | Starlink g31-3 Stage 2.\n\nHazardous operations space debris daily from December 20, 2026 to January 8, 2027 between 1032-1716 HST (2032-0316 UTC) and in an area bounded by the following coordinates:\n09-09N 153-46E, \n10-48N 156-18E, \n... \n08-48N 154-06E \n",
+  "COORDINATES_TYPE": "Polygon",
+  "COORDINATES_JSON": "{\"type\":\"Polygon\",\"coordinates\":[[[-150.26667,30.55],[-161.23333,28.51667], ...]]}"
+}
+```
+
+- Dates are Unix milliseconds, UTC. Here they are created 2026-12-02 22:55,
+  modified 2026-12-14 19:46, valid 2026-12-20 00:00 to 2027-01-09 23:59.
+- `ATU` is the Coast Guard district number. On 2026-12-14 the space layer
+  held 5, 7, 11 (Southwest, the Pacific coast) and 14 (Oceania, Hawaii);
+  Heartland (Starbase) items should carry 8, but none were present to check.
+- The polygon is in `geometry` (already decimal degrees) and again as a JSON
+  string in `COORDINATES_JSON`. `DESCRIPTION` repeats it in dashed DM form
+  (`09-09N 153-46E`).
+
+### What was there on 2026-12-14
+
+| MSI_UID | District | Area | Item |
+| --- | --- | --- | --- |
+| 59523 | 14 | Sector Honolulu EEZ | Starship Flight 16 reentry, west of 180° |
+| 59524 | 14 | NAVAREA XII | Starship Flight 16 reentry, east of 180° |
+| 59905 | 11 | Sector Los Angeles | Stratolaunch |
+| 60117, 60385 | 11 | Sector San Diego | Falcon 9 launches from Vandenberg |
+| 59425–59427, 59435 | 5, 7 | Wallops, Atlantic, NAVAREA IV | Wallops and Atlantic launches |
+
+No Gulf items for Flight 16 were there yet, and the Heartland/Southeast BNM
+feeds had no Flight 16 bulletin either; the newest Starship BNM was
+`CGD-H BNM 0138-26` (2026-11-12).
+
+### Gulf items for earlier flights
+
+The layer drops expired items, so past Gulf items were checked in the weekly
+LNM PDFs (`navcen.uscg.gov/sites/default/files/pdf/lnms/lnm08{WW}g2026.pdf`
+for Heartland Gulf, `lnm07{WW}2026.pdf` for Southeast), weeks 37–49 of 2026.
+The PDFs reprint the same LNM items with their `TITLE` and `DESCRIPTION`.
+
+Heartland carried three kinds of Starship item per flight (Flight 14 in
+weeks 37–38, Flight 15 in week 45):
+
+| Title | Content |
+| --- | --- |
+| `NAVAREA IV/Space Operations/Hazardous Warning Area/Commercial (Hazardous)` | "Space launch operations … for Starship Flight 15": the high-risk and hazard areas across the Gulf and Caribbean, the same polygons as the BNM |
+| `Sector Corpus Christi, Exclusive Economic Zone (EEZ)/Space Operations/…` | "Rocket launching operations are scheduled to take place near Boca Chica, TX", with every backup window. **Does not say Starship** |
+| `Sector Corpus Christi, Territorial Sea …/Space Operations/…` (Laguna Madre) | "Space vehicle reentry operations … for Starship Flight 15": the reentry area off Starbase |
+
+Southeast had no Starship items in those weeks (its only "Boca Chica" is the
+Florida Keys channel), although its BNM feed did carry the Flight 14
+downrange bulletin (`CGD-SE BNM 9076-26`). Gulf LNM items appear about a week
+before the first launch date: Flight 14's were in the week-37 LNM (mid
+September, first window 22 Sep) while its BNM came on 25 Sep; Flight 15's were
+in week 45, the same week as its BNMs.
+
+### Coverage
+
+US waters and the NAVAREAs the US coordinates (IV: western North Atlantic,
+Gulf, Caribbean; XII: eastern North Pacific) only. Indian Ocean and South
+Pacific areas are in sections 6 and 7.
+
+### Pitfalls
+
+- **Items are edited in place.** 59524 was created on 2026-12-02 for an
+  earlier Starship reentry date and rewritten on 2026-12-14 for Flight 16
+  (new dates and payload; the id stayed the same). Trackers still quote the
+  old text ("Flight 15, Starlink g31-1, 16 Dec"). Key items on `MSI_UID` and
+  repost (or post an update) when `MODIFIED_DATE` or `DESCRIPTION` changes.
+- **The antimeridian splits one area into two items.** The reentry area
+  crosses 180°, so the Coast Guard filed it twice: 59523 (Sector Honolulu,
+  the half with east longitudes) and 59524 (NAVAREA XII, the half with west
+  longitudes). Each `DESCRIPTION` holds the full 25-point outline, while each
+  `geometry` holds only its own half. Post the pair as one card: group items
+  whose `DESCRIPTION` is identical, and draw the outline from the description
+  on a map centred on 180° (Cartopy `PlateCarree(central_longitude=180)`).
+  The current map cards are framed on the Gulf, so they need a Pacific
+  extent.
+- **Mission names are not reliable.** The text names flights and payloads
+  inconsistently ("Starship-Super Heavy Starship | Flight 16 | Starlink g31-3
+  Stage 2"). Filter on `STARSHIP` in `DESCRIPTION` and quote the text
+  rather than parsing a flight number out of it.
+- **Expired items drop out.** The layer only holds items still in force, so
+  there is no history to backfill; prefill marks what is there.
+
+### Implementation notes
+
+- **Scope:** fetch `fileIndexNew.json`, then every `spaceOps*_{n}` file it
+  lists (normally just `spaceOpsPoly_1` and `spaceOps_1`). Keep features whose
+  `DESCRIPTION` contains `STARSHIP`, plus district 8 items whose
+  `DESCRIPTION` contains `BOCA CHICA, TX` (the launch item never says
+  Starship). Points (`spaceOps_`) have no polygon; post them as text.
+- **Overlap with BNMs:** the Gulf hazard areas reach both sources at about
+  the same time, with the same polygons. The LNM adds the Starbase reentry
+  (Laguna Madre) and launch-window items, which no BNM covers; the BNM adds
+  the Southeast downrange bulletin and the cancellation with the outcome.
+  Post LNM items as their own source and either accept the duplicate
+  NAVAREA IV hazard area or skip LNM items whose polygons match a stored
+  BNM.
+- **Key and hash:** `MSI_UID` as the key; hash `MODIFIED_DATE` and
+  `DESCRIPTION` so an edit is posted as an update.
+- **Coordinates:** use `geometry` for the map; parse `DESCRIPTION` with the
+  dashed-DM normalisation already used for BNMs only when stitching an
+  antimeridian pair.
+- **Interval:** 30 minutes (`USCG_LNM_INTERVAL_MINUTES`).
+
+---
+
+## 6. Indian Ocean: AMSA NAVAREA X
+
+> **Implemented** (`feat/uscg-lnm-amsa-navarea`): `src/scrapers/amsa_navarea_fetcher.py`
+> and `prefill_amsa_navarea.py`. A warning is kept when it names Starship, or
+> when it is a space-debris re-entry with a vertex inside
+> `AMSA_STARSHIP_BOX` (20–12°S, 92–100°E); such posts are marked as likely
+> Starship.
+
+Researched on **2026-12-14**. The NAVCEN layers in section 5 stop at US
+waters and NAVAREAs IV and XII, so Indian Ocean splashdowns need another
+source.
+
+Ship splashdowns "northwest of Australia" ended Flights 4, 5, 6, 10, 11 and
+13; Flight 3's corridor ran from near Madagascar towards Australia. The
+splashdown end (about 15–16°S, 95–98°E) sits on the boundary between
+NAVAREA VIII (India: 55–95°E, north of 30°S) and NAVAREA X (Australia, east
+of 95°E). NGA HYDROPAC repeats warnings for both.
+
+### Sources checked
+
+| Source | URL | Result |
+| --- | --- | --- |
+| **AMSA / JRCC Australia (NAVAREA X)** | <https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home> | **Works.** HTML, 22 KB, every NAVAREA X and AUSCOAST warning in force; 200 to both a `python-requests` and a browser User-Agent; current to the hour |
+| AMSA MSI database (`www.amsa.gov.au`) | | 403 to plain clients (per the research agent; not retried) |
+| Indian Navy Hydrographic Office (NAVAREA VIII) | <https://hydrobharat.gov.in/navarea-warnings> | One PDF, "in force as on 07 Jul 2025": stale, no feed. Not usable |
+| NGA HYDROPAC | `msi.nga.mil/apology_objects/DailyMemPAC.txt` | Covers the Indian Ocean, but the API is in maintenance and the text file was last updated 09 Dec |
+
+### Message format (AMSA)
+
+Each warning is a text block between `SECURITE` and `NNNN`, with dashed
+decimal-minute coordinates (the BNM style). Live on 2026-12-14:
+
+```text
+SECURITE
+FM JRCC AUSTRALIA 122226Z DEC 26
+NAVAREA X 135/26
+CHART AUS4714 - COCOS KEELING ISLANDS TO ILE SAINT PAUL
+SPACE DEBRIS DANGER AREA BOUNDED BY:
+24-57.39S 070-55.71E
+27-29.03S 072-07.66E
+22-31.79S 085-38.97E
+15-55.91S 098-31.41E
+15-17.56S 098-14.07E
+15-15.89S 095-26.02E
+20-42.39S 083-30.04E
+24-57.39S 070-55.71E
+HAZARDOUS OPERATIONS SPACE DEBRIS RE-ENTRY
+BETWEEN 2108 UTC AND 2330 UTC ON
+20 TO 22 DEC 2026 AND 04 TO 07 JAN 2027.
+NNNN
+```
+
+This is very likely Starship Flight 16: the corridor has the shape of earlier
+Starship Indian Ocean corridors, ends north-west of Australia, and its daily
+window falls just after the Flight 16 launch window (21:00–22:55 UTC from
+16 Dec). **The warning never names a vehicle**, so that is an inference.
+NAVAREA X 136/26 and 137/26, in force the same day, are other launches'
+debris areas.
+
+### Implementation notes
+
+- Fetch the page with `requests`, strip the HTML, split on `NNNN`, keep
+  `NAVAREA X` messages with `SPACE DEBRIS` or `RE-ENTRY`.
+- **No vehicle name**: a keyword filter also catches Chinese, Indian and
+  Falcon 9 debris areas. Filter geographically (a box around 10–30°S,
+  70–100°E) and, ideally, match the window to a known Starship launch date
+  (FAA NOTAMs the bot already reads). Post as "likely Starship" otherwise.
+- Key on the warning number (`NAVAREA X 135/26`). There is no cancellation
+  message on the page; warnings drop off when they expire.
+- Messages wrap lines like HYDROPAC; join lines before parsing coordinates.
+
+---
+
+## 7. South Pacific near Chile: NAVAREA XV / XIV
+
+Researched on **2026-12-14**.
+
+Flight 14 (28 Sep 2026) was planned to splash down about 1,000–1,200 km off
+Chile, near Rapa Nui; Chile's DGAC issued NOTAMs for it
+([Meteored](https://www.meteored.cl/noticias/astronomia/por-primera-vez-starship-de-spacex-amerizara-en-el-pacifico-sur-sera-frente-a-las-costas-de-chile-este-lunes.html),
+[T13](https://www.t13.cl/noticia/tendencias/starship-spacex-amerizara-frente-las-costas-chile-dgac-emite-aviso-precaucion-27-9-2026)).
+The flight was cut short and the ship came down north of Hawaii
+([Spaceflight Now](https://spaceflightnow.com/2026/09/28/starship-returns-to-earth-rocket-splashes-down-north-of-hawaii-after-three-hour-flight/)).
+No navigational warning naming Starship in the South Pacific was found.
+That area is NAVAREA XV (Chile, SHOA); Point Nemo is in or beside
+NAVAREA XIV (New Zealand). The exact XIV/XV boundary was not confirmed.
+
+### Sources checked
+
+| Source | URL | Result |
+| --- | --- | --- |
+| SHOA (NAVAREA XV) | <https://www.shoa.cl/php/radioavisos> | **405** to every client tried (plain and browser User-Agent); `www.shoa.cl/` itself returns 405. Not tested with `curl_cffi` |
+| Maritime NZ (NAVAREA XIV) | <https://www.maritimenz.govt.nz/navarea> | **403** to plain and browser User-Agents |
+| DHN Peru (NAVAREA XVI) | <https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings> | Works (200, English, ZCZC/NNNN blocks, current). XVI is north of 18°21'S, so it rarely covers this area |
+| NGA HYDROPAC | `DailyMemPAC.txt` | Repeats XV and XIV space-debris warnings (e.g. HYDROPAC 3642/26); stale while the API is down |
+| SeaLagom (unofficial mirror) | `sealagom.com/navarea/15/messages/` | Current; source of the XV warnings below. Not an official source |
+
+### Warnings seen (via SeaLagom, not confirmed on SHOA)
+
+NAVAREA XV 0184/26, 0185/26 and 0186/26 (11–14 Dec) and NAVAREA XIV 353/26
+warn the same 7-point box (27°59'S 122°44'W to 59°58'S 099°05'W):
+"SOUTH PACIFIC OCEAN AREA TEMPORARILY DANGEROUS TO NAVIGATION DUE TO SPACE
+ELEMENTS FALLING". About 16 similar XV warnings since October use the same
+box every few days, which looks like routine upper-stage deorbits (likely
+Falcon 9); none names a vehicle.
+
+### Recommendation
+
+There is no Starship traffic here yet and no official source a plain client
+can read. Don't build a source now. If a Starship flight targets this area
+again, HYDROPAC (once the NGA API is back) is the realistic source: one
+English feed that repeats XV and XIV. Expect no vehicle name, duplicate
+XIV/XV warnings for one area, and frequent Falcon 9 deorbit boxes to filter
+out by date.

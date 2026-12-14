@@ -46,6 +46,8 @@ _TABLES = (
     "regulations_gov_documents",
     "sec_edgar_filings",
     "uscg_bnm_notices",
+    "uscg_lnm_notices",
+    "amsa_navarea_warnings",
     "starship_documentaries",
 )
 
