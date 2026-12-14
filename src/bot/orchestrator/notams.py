@@ -24,8 +24,11 @@ from src.visualization.image_composer import plot_single_notam
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _MAPS_DIR = _PROJECT_ROOT / "maps"
 
-# Free-text keywords searched on the FAA NOTAM site, in order.
-_NOTAM_KEYWORDS = ("starship", "spacex brownsville", "re-entry")
+# Free-text keywords searched on the FAA NOTAM site, in order. Foreign FIRs
+# (e.g. Havana, A4607/26) name only the launch site: "SPACE LAUNCH FROM BOCA
+# CHICA". The search for it also returns NAS Key West (Boca Chica Field)
+# notices, which the keyword filter drops because their text never says it.
+_NOTAM_KEYWORDS = ("starship", "spacex brownsville", "re-entry", "boca chica")
 
 
 def _keyword_patterns(keyword: str) -> list[re.Pattern]:
