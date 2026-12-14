@@ -5,7 +5,8 @@ This package produces HTML-formatted caption/message strings from plain Python
 dictionaries. It performs NO network I/O and does NOT import the Telegram API.
 
 Only standard library modules are used. Each source has its own submodule;
-shared helpers live in ``_common``:
+shared helpers live in ``_common`` (and ``_maritime`` for the quoted
+maritime warnings):
 
     notam             build_notam_caption(name, parsed) -> str
     faa               format_faa_activity(activity) -> str
@@ -18,9 +19,12 @@ shared helpers live in ``_common``:
     regulations_gov   format_regulations_gov_document(item) -> str
     sec_edgar         format_sec_edgar_filing(item) -> str
     uscg_bnm          format_uscg_bnm_notice(item) -> str
+    uscg_lnm          format_uscg_lnm_notice(item) -> str
+    amsa_navarea      format_amsa_navarea_warning(item) -> str
     starship_doc      format_starship_documentary(item) -> str
 """
 
+from src.bot.formatting.amsa_navarea import format_amsa_navarea_warning
 from src.bot.formatting.compass import format_compass_file
 from src.bot.formatting.faa import format_faa_activity, format_faa_license
 from src.bot.formatting.fcc_els import format_fcc_els_application
@@ -38,6 +42,7 @@ from src.bot.formatting.starbase import (
 )
 from src.bot.formatting.starship_doc import format_starship_documentary
 from src.bot.formatting.uscg_bnm import format_uscg_bnm_notice
+from src.bot.formatting.uscg_lnm import format_uscg_lnm_notice
 
 __all__ = [
     "DEST_TRANSLATION",
@@ -52,6 +57,8 @@ __all__ = [
     "format_road_alert",
     "format_sec_edgar_filing",
     "format_uscg_bnm_notice",
+    "format_uscg_lnm_notice",
+    "format_amsa_navarea_warning",
     "format_starship_documentary",
     "translate_place",
 ]

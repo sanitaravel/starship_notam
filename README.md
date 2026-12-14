@@ -16,6 +16,8 @@ schedule it checks:
 | [Regulations.gov](https://www.regulations.gov/search?filter=Starship) | New FAA and USCG docket documents about Starship, with their PDFs: final EAs and FONSIs, safety zones, and other material the Federal Register does not print. Needs a free `REGULATIONS_GOV_API_KEY`; skipped without one |
 | [SEC EDGAR](https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001181412) | New SpaceX (SPCX) filings: 8-K material events with their item names, 10-Q/10-K reports (with the Starship launch count) and securities offerings. Needs `SEC_USER_AGENT` with a contact address; skipped without one |
 | [USCG Broadcast Notices to Mariners](https://www.navcen.uscg.gov/subscribe-email-rss-feeds) | Maritime hazard areas for Starship launches from the Heartland and Southeast District feeds, each posted as a map card with its UTC windows, then the cancellation with the outcome (e.g. a successful launch). Falcon 9 and other Cape launches are left out |
+| [USCG Local Notices to Mariners](https://www.navcen.uscg.gov/msi) | Starship space-operations items on the NAVCEN MSI map: launch windows and the reentry area off Starbase (the Gulf hazard areas come from the BNM above) and ship reentry areas in the Pacific (Hawaii, NAVAREA XII), posted as a map card and again when the Coast Guard edits them. An area split at the 180° meridian into two items is posted once |
+| [AMSA NAVAREA X](https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home) | Australian warnings for the Indian Ocean: space-debris re-entry areas reaching the Starship splashdown zone west of Australia, posted as a map card. They never name the vehicle, so they are marked as likely Starship |
 | [SpaceX Starship documentary](https://content.spacex.com/cms-assets/content-hub/documentary/StarshipDoc_Ep001/StarshipDoc_Ep001.m3u8) | New episodes of SpaceX's Starship documentary series, with their length and links to the HLS video (opens in Safari or VLC) |
 
 New or changed items are stored in a database (SQLite or PostgreSQL), so each
@@ -69,7 +71,8 @@ POSTGRES_PASSWORD=ChooseALongRandomPassword
 ```
 
 - **Destinations**: with both set, every item goes to both. Posts on Discord
-  are the same Russian messages as on Telegram, with NOTAM and BNM map cards
+  are the same Russian messages as on Telegram, with NOTAM, BNM, LNM and
+  NAVAREA map cards
   attached as images; a message over Discord's 2,000-character limit is
   split in two. An item counts as posted once either destination accepted
   it, so if one of them is down at that moment, it misses that item.
@@ -104,12 +107,14 @@ The services start in this order:
    `prefill_federal_register.py --if-empty`,
    `prefill_regulations_gov.py --if-empty`,
    `prefill_sec_edgar.py --if-empty`,
-   `prefill_uscg_bnm.py --if-empty` and
+   `prefill_uscg_bnm.py --if-empty`,
+   `prefill_uscg_lnm.py --if-empty`,
+   `prefill_amsa_navarea.py --if-empty` and
    `prefill_starship_doc.py --if-empty` once, and exits. On the very first
    start they record the files already on the COMPASS slide list, the
    documents already in the Federal Register and on Regulations.gov,
    SpaceX's existing SEC filings, the Starship notices to mariners in the
-   Coast Guard feeds and the documentary episodes already online as posted,
+   Coast Guard feeds and on the NAVCEN map, the NAVAREA X warnings and the documentary episodes already online as posted,
    so the bot does not
    announce the whole existing back catalogue. On later starts they do
    nothing, so items published while the bot was down are still announced.
@@ -190,8 +195,8 @@ Data lives in named Docker volumes:
 
 To start over with an empty database, run `docker compose down -v`. **This
 deletes all volumes.** The next start prefills COMPASS, the Federal
-Register, Regulations.gov, SEC EDGAR, the USCG BNM feeds and the Starship
-documentary again and re-posts everything that is currently active.
+Register, Regulations.gov, SEC EDGAR, the USCG BNM feeds, the NAVCEN LNM
+layers, the AMSA NAVAREA X page and the Starship documentary again and re-posts everything that is currently active.
 
 ### Troubleshooting
 
@@ -200,7 +205,8 @@ documentary again and re-posts everything that is currently active.
 - **`bot` never starts and `prefill` exited with code 1**: check
   `docker compose logs prefill`. The usual cause is that the COMPASS site
   or the Federal Register, Regulations.gov or SEC EDGAR API, a USCG BNM
-  feed or the SpaceX documentary playlists could not be reached (or `REGULATIONS_GOV_API_KEY` is wrong, or SEC rejected
+  feed, the NAVCEN MSI files, the AMSA NAVAREA page or the SpaceX
+  documentary playlists could not be reached (or `REGULATIONS_GOV_API_KEY` is wrong, or SEC rejected
   `SEC_USER_AGENT`). Run
   `docker compose up -d` again once they are reachable.
 - **`Unauthorized` in the bot log**: the token in `TELEGRAM_BOT_TOKEN` is
@@ -239,6 +245,8 @@ python prefill_federal_register.py # once, so the existing Federal Register docu
 python prefill_regulations_gov.py  # once (with REGULATIONS_GOV_API_KEY set), likewise for Regulations.gov
 python prefill_sec_edgar.py        # once (with SEC_USER_AGENT set), likewise for SpaceX's SEC filings
 python prefill_uscg_bnm.py         # once, likewise for the Coast Guard notices to mariners
+python prefill_uscg_lnm.py         # once, likewise for the Coast Guard local notices (NAVCEN map)
+python prefill_amsa_navarea.py     # once, likewise for the NAVAREA X warnings
 python prefill_starship_doc.py     # once, likewise for the Starship documentary episodes
 python -m src                      # or: python main.py, or: starship-notam
 ```

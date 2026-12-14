@@ -75,6 +75,8 @@ services:
         && python prefill_regulations_gov.py --if-empty
         && python prefill_sec_edgar.py --if-empty
         && python prefill_uscg_bnm.py --if-empty
+        && python prefill_uscg_lnm.py --if-empty
+        && python prefill_amsa_navarea.py --if-empty
         && python prefill_starship_doc.py --if-empty
     restart: "no"
     depends_on:

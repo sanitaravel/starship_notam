@@ -8,6 +8,7 @@ instances (call ``.fetch()``); the sources that need a session (a login
 cookie, a form round-trip or paging) are functions.
 """
 
+from src.scrapers.amsa_navarea_fetcher import amsa_navarea_fetcher
 from src.scrapers.compass_fetcher import compass_files_fetcher
 from src.scrapers.faa_fetcher import faa_advisory_fetcher
 from src.scrapers.faa_license_fetcher import fetch_faa_license
@@ -22,6 +23,7 @@ from src.scrapers.sec_edgar_fetcher import sec_edgar_filings_fetcher
 from src.scrapers.starbase_fetcher import starbase_status_fetcher
 from src.scrapers.starship_doc_fetcher import starship_documentary_fetcher
 from src.scrapers.uscg_bnm_fetcher import uscg_bnm_fetchers
+from src.scrapers.uscg_lnm_fetcher import UscgLnmLayerFetcher, uscg_lnm_index
 
 __all__ = [
     "search_notams",
@@ -37,4 +39,7 @@ __all__ = [
     "sec_edgar_filings_fetcher",
     "starship_documentary_fetcher",
     "uscg_bnm_fetchers",
+    "uscg_lnm_index",
+    "UscgLnmLayerFetcher",
+    "amsa_navarea_fetcher",
 ]
