@@ -80,6 +80,19 @@ def test_single_item_keeps_its_geometry_and_other_items_are_dropped():
     assert notice["areas"] == gulf["areas"]
 
 
+def test_gulf_hazard_areas_are_left_to_the_bnm_source():
+    hazard = _item("60000", "NAVAREA IV", district="8",
+                   description="Space launch operations for Starship Flight 15")
+    launch = _item("60001", "Sector Corpus Christi, Exclusive Economic Zone (EEZ)", district="8",
+                   description="Rocket launching operations near Boca Chica, TX")
+    landing = _item("60002", "Laguna Madre", district="8",
+                    description="Reentry area for Starship Flight 15")
+
+    notices = uscg_lnm._starship_notices([hazard, launch, landing])
+
+    assert [n["notice_key"] for n in notices] == ["LNM 60001", "LNM 60002"]
+
+
 # --- formatting ---------------------------------------------------------------
 
 

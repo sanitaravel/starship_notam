@@ -85,11 +85,22 @@ def _merged_areas(members: list[dict]) -> list[dict]:
     return [area for item in members for area in item.get("areas") or []]
 
 
+def _wanted(item: dict) -> bool:
+    """Starship items, except those a BNM already announces.
+
+    The Gulf launch hazard areas are filed under NAVAREA IV with the same
+    polygons as the Heartland BNM; posting both would show each area twice.
+    The launch-window and Starbase reentry items have no BNM and are kept.
+    """
+    skipped = {w.upper() for w in config.USCG_LNM_SKIPPED_WATERWAYS}
+    return bool(item.get("starship")) and (item.get("waterway") or "").upper() not in skipped
+
+
 def _starship_notices(items: list[dict]) -> list[dict]:
     """The Starship items as notices, oldest (lowest MSI_UID) first."""
     groups: dict[str, list[dict]] = {}
     for item in items:
-        if item.get("starship"):
+        if _wanted(item):
             groups.setdefault(item.get("description") or item["msi_uid"], []).append(item)
     notices = [_merge(members) for members in groups.values()]
     return sorted(notices, key=lambda n: _uid_order({"msi_uid": n["msi_uids"][0]}))

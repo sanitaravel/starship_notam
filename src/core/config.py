@@ -279,6 +279,10 @@ USCG_LNM_INDEX_URL: str = USCG_LNM_BASE_URL + "fileIndexNew.json"
 
 # Layers holding Space Operations items: areas, points and lines.
 USCG_LNM_LAYERS: tuple = ("spaceOpsPoly_", "spaceOps_", "spaceOpsLine_")
+# LNM items in these waterways are left out: the Gulf and Caribbean launch
+# hazard areas (NAVAREA IV) carry the same polygons as the Heartland BNM,
+# which the uscg_bnm source already posts with its cancellation.
+USCG_LNM_SKIPPED_WATERWAYS: tuple = ("NAVAREA IV",)
 
 # --- AMSA NAVAREA X warnings (Indian Ocean) configuration ---
 

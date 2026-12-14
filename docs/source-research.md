@@ -426,7 +426,10 @@ StarshipDoc_Ep003-4k3.ts
 > `spaceOpsLine_` is read each cycle. Items sharing a description are posted
 > as one notice (`LNM 59523`); such a split pair is drawn from the vertex list
 > in its text, because each half's geometry leaves out the vertices near the
-> meridian. An edited item is posted again, marked as updated.
+> meridian. An edited item is posted again, marked as updated. Items under
+> `NAVAREA IV` (`USCG_LNM_SKIPPED_WATERWAYS`) are left out: they repeat the
+> Heartland BNM's Gulf hazard areas, which the BNM source posts with their
+> cancellation. The launch-window and Laguna Madre reentry items are kept.
 
 Researched live on **2026-12-14**, after Avid Space posted Coast Guard LNM item
 **59524** (a Starship Flight 16 reentry area in NAVAREA XII). The bot missed
