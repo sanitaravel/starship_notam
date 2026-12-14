@@ -14,6 +14,7 @@ Federal Register is already implemented (`feat/federal-register`).
 | [USCG Broadcast Notices to Mariners](#2-uscg-broadcast-notices-to-mariners) | Maritime hazard areas for every Starship flight, with coordinates and launch windows | RSS, no key | Medium (coordinate parsing, map card) |
 | [SEC EDGAR](#3-sec-edgar-spacex-spcx) | SpaceX's filings as a public company (8-K, 10-Q, 10-K) | JSON / Atom, no key | Small |
 | [SpaceX Starship documentary](#4-spacex-starship-documentary) | New episodes of SpaceX's Starship documentary series | HLS playlists at guessable URLs, no key | Small |
+| [NAVCEN Local Notice to Mariners (GeoJSON)](#5-navcen-local-notice-to-mariners-geojson) | Coast Guard space-operations areas for every district, including Pacific reentry areas that no BNM feed carries | Static GeoJSON, no key | Medium (antimeridian, Pacific map extent, edited items) |
 
 ---
 
@@ -165,10 +166,14 @@ Other options checked and rejected:
   returns 404; only single bulletin pages are public.
 - Email subscription plus IMAP works but is unnecessary now that RSS exists.
 - NAVCEN's LNM API is "coming soon" according to its FAQ. The weekly LNM
-  PDFs cover the same notices with a delay.
+  PDFs cover the same notices with a delay. The LNM items themselves are
+  published as GeoJSON, though: see
+  [section 5](#5-navcen-local-notice-to-mariners-geojson).
 - The NGA MSI API (`msi.nga.mil/api/publications/broadcast-warn`, NAVAREA
-  IV/XII, HYDROPAC/HYDROLANT) responds only to a browser User-Agent, and its
-  newest warning is from 2024. It looks frozen, so don't use it.
+  IV/XII, HYDROPAC/HYDROLANT) responds only to a browser User-Agent. On
+  2026-12-14 it returned a 503 "under maintenance" page, whose plain-text
+  fallback lists (`msi.nga.mil/apology_objects/DailyMem{IV,XII,PAC,LAN,ARC}.txt`)
+  are current but carry no Starship warnings. Don't use it.
 
 ### Filtering
 
@@ -409,3 +414,130 @@ StarshipDoc_Ep003-4k3.ts
 - **Interval:** 30 minutes (`STARSHIP_DOC_INTERVAL_MINUTES`).
 - **First run:** `prefill_starship_doc.py --if-empty` probes from episode 1
   and marks every released episode as posted.
+
+---
+
+## 5. NAVCEN Local Notice to Mariners (GeoJSON)
+
+Researched live on **2026-12-14**, after Avid Space posted Coast Guard LNM item
+**59524** (a Starship Flight 16 reentry area in NAVAREA XII). The bot missed
+it: no BNM feed it reads, nor Sector Honolulu (`USDHSCG_441`), nor the NGA
+NAVAREA XII list carried it.
+
+LNM items are the Coast Guard's own records behind the weekly LNM PDFs. Each
+has a numeric id (`MSI_UID`); that is the "LNM 59524" trackers quote. They
+are not BNMs and have no GovDelivery feed.
+
+### Access: static GeoJSON (no key)
+
+The NAVCEN MSI map (<https://www.navcen.uscg.gov/msi>) loads plain GeoJSON
+files that anyone can download with `requests`. No browser and no key are
+needed; the files are served with `Content-Type: application/geo+json` and a
+`Last-Modified` header.
+
+- Index: `https://www.navcen.uscg.gov/sites/default/files/msi/fileIndexNew.json`
+  maps each layer prefix to `{"counter": <number of files>, "timestamp": <unix>}`.
+  Layers with over 1000 features are split into `_1`, `_2`, … files.
+- Layer file: `https://www.navcen.uscg.gov/sites/default/files/msi/{prefix}{n}.geojson`,
+  for example `spaceOpsPoly_1.geojson`.
+- `www.navcen.uscg.gov` answers with a 301 to `navcen.uscg.gov:443`; follow
+  redirects.
+- Both files were regenerated around 22:00 UTC on 2026-12-14 (index
+  timestamps within a few minutes of each other), so the data is close to
+  live. The exact schedule is unknown; polling every 15–30 minutes is enough.
+
+Space items live in three layers: `spaceOpsPoly_` (areas, 9 features on
+2026-12-14), `spaceOps_` (points, 1 feature) and `spaceOpsLine_` (empty).
+All 40 non-buoy, non-light-list layers were checked; Starship appeared only in
+`spaceOpsPoly_1`. The whole space layer is 20 KB.
+
+### Feature format
+
+Each feature is a GeoJSON `Feature` with the polygon as `geometry` and these
+`properties` (LNM 59524, abridged):
+
+```json
+{
+  "MSI_UID": 59524,
+  "ATU": 14,
+  "TITLE": "NAVAREA XII/Space Operations/Hazardous Warning Area/Commercial (Hazardous)",
+  "STATUS": "Approved",
+  "MSI_GROUP": "Space Operations",
+  "SUB_CATEGORY": "Hazardous Warning Area",
+  "TYPE": "Commercial (Hazardous)",
+  "WATERWAY_NAME": "NAVAREA XII",
+  "MRN": "urn:mrn:iala:wwy:us:navXII",
+  "CREATE_DATE": 1796252123000,
+  "MODIFIED_DATE": 1797277594000,
+  "BEGIN_DATE": 1797724800000,
+  "END_DATE": 1799539199000,
+  "DESCRIPTION": "Potential for space debris from the reentry of the Starship-Super Heavy Starship | Flight 16 | Starlink g31-3 Stage 2.\n\nHazardous operations space debris daily from December 20, 2026 to January 8, 2027 between 1032-1716 HST (2032-0316 UTC) and in an area bounded by the following coordinates:\n09-09N 153-46E, \n10-48N 156-18E, \n... \n08-48N 154-06E \n",
+  "COORDINATES_TYPE": "Polygon",
+  "COORDINATES_JSON": "{\"type\":\"Polygon\",\"coordinates\":[[[-150.26667,30.55],[-161.23333,28.51667], ...]]}"
+}
+```
+
+- Dates are Unix milliseconds, UTC. Here they are created 2026-12-02 22:55,
+  modified 2026-12-14 19:46, valid 2026-12-20 00:00 to 2027-01-09 23:59.
+- `ATU` is the Coast Guard district number. On 2026-12-14 the space layer
+  held 5, 7, 11 (Southwest, the Pacific coast) and 14 (Oceania, Hawaii);
+  Heartland (Starbase) items should carry 8, but none were present to check.
+- The polygon is in `geometry` (already decimal degrees) and again as a JSON
+  string in `COORDINATES_JSON`. `DESCRIPTION` repeats it in dashed DM form
+  (`09-09N 153-46E`).
+
+### What was there on 2026-12-14
+
+| MSI_UID | District | Area | Item |
+| --- | --- | --- | --- |
+| 59523 | 14 | Sector Honolulu EEZ | Starship Flight 16 reentry, west of 180° |
+| 59524 | 14 | NAVAREA XII | Starship Flight 16 reentry, east of 180° |
+| 59905 | 11 | Sector Los Angeles | Stratolaunch |
+| 60117, 60385 | 11 | Sector San Diego | Falcon 9 launches from Vandenberg |
+| 59425–59427, 59435 | 5, 7 | Wallops, Atlantic, NAVAREA IV | Wallops and Atlantic launches |
+
+No Gulf items for Flight 16 were there yet, and the Heartland/Southeast BNM
+feeds had no Flight 16 bulletin either; the newest Starship BNM was
+`CGD-H BNM 0138-26` (2026-11-12).
+
+### Pitfalls
+
+- **Items are edited in place.** 59524 was created on 2026-12-02 for an
+  earlier Starship reentry date and rewritten on 2026-12-14 for Flight 16
+  (new dates and payload; the id stayed the same). Trackers still quote the
+  old text ("Flight 15, Starlink g31-1, 16 Dec"). Key items on `MSI_UID` and
+  repost (or post an update) when `MODIFIED_DATE` or `DESCRIPTION` changes.
+- **The antimeridian splits one area into two items.** The reentry area
+  crosses 180°, so the Coast Guard filed it twice: 59523 (Sector Honolulu,
+  the half with east longitudes) and 59524 (NAVAREA XII, the half with west
+  longitudes). Each `DESCRIPTION` holds the full 25-point outline, while each
+  `geometry` holds only its own half. Post the pair as one card: group items
+  whose `DESCRIPTION` is identical, and draw the outline from the description
+  on a map centred on 180° (Cartopy `PlateCarree(central_longitude=180)`).
+  The current map cards are framed on the Gulf, so they need a Pacific
+  extent.
+- **Mission names are not reliable.** The text names flights and payloads
+  inconsistently ("Starship-Super Heavy Starship | Flight 16 | Starlink g31-3
+  Stage 2"). Filter on `STARSHIP` in `DESCRIPTION` and quote the text
+  rather than parsing a flight number out of it.
+- **Expired items drop out.** The layer only holds items still in force, so
+  there is no history to backfill; prefill marks what is there.
+
+### Implementation notes
+
+- **Scope:** fetch `fileIndexNew.json`, then every `spaceOps*_{n}` file it
+  lists (normally just `spaceOpsPoly_1` and `spaceOps_1`). Keep features whose
+  `DESCRIPTION` contains `STARSHIP`. Points (`spaceOps_`) have no polygon;
+  post them as text.
+- **Overlap with BNMs:** Gulf hazard areas will probably reach both sources
+  (unconfirmed: no Gulf Starship LNM item existed on 2026-12-14). Starship
+  BNMs are issued days before launch; 59524 appeared two weeks before its
+  original date and spans every backup date. Post LNM items as their own source (the
+  Pacific ones are covered nowhere else) and accept the Gulf overlap, or skip
+  LNM items from districts 7 and 8 if the duplicates are noisy.
+- **Key and hash:** `MSI_UID` as the key; hash `MODIFIED_DATE` and
+  `DESCRIPTION` so an edit is posted as an update.
+- **Coordinates:** use `geometry` for the map; parse `DESCRIPTION` with the
+  dashed-DM normalisation already used for BNMs only when stitching an
+  antimeridian pair.
+- **Interval:** 30 minutes (`USCG_LNM_INTERVAL_MINUTES`).
