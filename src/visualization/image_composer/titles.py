@@ -74,6 +74,12 @@ def extract_starship_template(notam: str) -> str | None:
             "ЗОНА ВХОДА В АТМОСФЕРУ И ПРИВОДНЕНИЯ"
         )
 
+    # 0d. Foreign danger-zone notices for a launch from Boca Chica with no
+    # flight number (A4607/26, Havana FIR: "DANGER ZONE NOTICE DUE TO SPACE
+    # LAUNCH FROM BOCA CHICA"). Their E field is a long coordinate list.
+    if flight is None and "LAUNCH" in text and "BOCA CHICA" in text:
+        return "ОПАСНАЯ ЗОНА В СВЯЗИ С ЗАПУСКОМ ИЗ БОКА-ЧИКИ"
+
     if not flight:
         return None
 
