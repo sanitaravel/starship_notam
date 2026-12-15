@@ -158,3 +158,34 @@ def test_single_line_chain_stays_one_area():
         "AREA BOUNDED BY 1500N06500W-1600N06600W-1600N06500W SFC-UNL"
     )
     assert groups == [[(15.0, -65.0), (16.0, -66.0), (16.0, -65.0)]]
+
+
+# E field of A2079/26 (Piarco FIR): each area's label shares a line with its
+# first coordinates, and the second area starts mid-text.
+TRINIDAD_INLINE_LABELS = """DANGER AREA ACTIVATED WITHIN TTZP DUE TO THE SPACE X STARSHIP
+FLIGHT 16 LAUNCH. THE PIARCO ACC STRONGLY CAUTIONS AIRCRAFT NOT TO
+OPERATE WITHIN THE FOLLOWING AREAS:
+AREA 1 CONTINENTAL: 1449N06453W - 1223N05940W - 1105N05706W -
+1018N05701W - 1121N06105W - 1135N06136W - 1231N06326W - 1449N06453W
+AREA 2 OCEANIC: 1153N05711W - 1046N05503W - 0912N05529W -
+0936N05700W - 1008N05700W - 1153N05711W
+BACK UP DATES: 261221 261222 261223"""
+
+
+def test_inline_labels_separate_areas():
+    from src.parsers.coord_parser import parse_coord_groups_from_text
+
+    groups = parse_coord_groups_from_text(TRINIDAD_INLINE_LABELS)
+
+    assert [len(g) for g in groups] == [8, 6]
+    assert groups[0][0] == pytest.approx((14.816667, -64.883333))
+    assert groups[1][0] == pytest.approx((11.883333, -57.183333))
+
+
+def test_chain_continuation_lines_stay_one_area():
+    from src.parsers.coord_parser import parse_coord_groups_from_text
+
+    groups = parse_coord_groups_from_text(
+        "AREA BOUNDED BY 1500N06500W\nTO 1600N06600W\nTHEN 1600N06500W"
+    )
+    assert len(groups) == 1 and len(groups[0]) == 3

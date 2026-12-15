@@ -174,10 +174,31 @@ def parse_coords_from_text(
 _LATLON_PAIR_RE = re.compile(r"\d{4,7}[NS]\s*[,;:/\-\u2013\u2014]?\s*\d{4,7}[EW]", re.IGNORECASE)
 
 
+_CHAIN_CONNECTORS = {"TO", "THEN", "THENCE"}
+
+
+def _is_area_label(prefix: str) -> bool:
+    """Whether the text before a line's first coordinate labels a new area.
+
+    ``AREA 2 OCEANIC:`` is a label; ``-``, ``TO`` or ``THEN`` continue the
+    chain from the line before.
+    """
+    words = re.findall(r"[A-Z]+", prefix.upper())
+    return any(w not in _CHAIN_CONNECTORS for w in words)
+
+
 def _split_labelled_areas(chunk: str) -> list[str]:
     """Split ``chunk`` into one string per run of coordinate lines.
 
-    A line with letters but no lat/lon pair ends the current run. Only the
+    A line with letters but no lat/lon pair ends the current run, and so does
+    a line whose coordinates follow a label on the same line, as in A2079/26
+    (Piarco FIR)::
+
+        AREA 1 CONTINENTAL: 1449N06453W - 1223N05940W - ...
+        1018N05701W - ... - 1449N06453W
+        AREA 2 OCEANIC: 1153N05711W - 1046N05503W - ...
+
+    Only the
     coordinate lines are kept, so a trailing schedule ("DIC 20 2100 UTC") is
     never read as decimal coordinates. A chunk without lat/lon pairs is
     returned whole, for the decimal fallbacks of :func:`_parse_coords`.
@@ -187,7 +208,10 @@ def _split_labelled_areas(chunk: str) -> list[str]:
         return [chunk]
     areas: list[list[str]] = [[]]
     for line in lines:
-        if _LATLON_PAIR_RE.search(line):
+        pair = _LATLON_PAIR_RE.search(line)
+        if pair:
+            if areas[-1] and _is_area_label(line[:pair.start()]):
+                areas.append([])
             areas[-1].append(line)
         elif areas[-1] and re.search(r"[A-Z]", line, re.IGNORECASE):
             areas.append([])
