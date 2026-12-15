@@ -20,6 +20,7 @@ from src.bot.orchestrator.fcc_els import process_fcc_els_applications
 from src.bot.orchestrator.federal_register import (
     process_federal_register_documents,
 )
+from src.bot.orchestrator.nga_navarea import process_nga_navarea_warnings
 from src.bot.orchestrator.notams import (
     process_notam_images,
     refresh_notams_from_source,
@@ -87,6 +88,9 @@ def _sources(
         ("uscg_bnm", (partial(process_uscg_bnm_notices, chat_list),)),
         ("uscg_lnm", (partial(process_uscg_lnm_notices, chat_list),)),
         ("amsa_navarea", (partial(process_amsa_navarea_warnings, chat_list),)),
+        # After the BNM step, so a BNM stored this cycle keeps its NAVAREA IV
+        # twin from being announced again (see nga_navarea).
+        ("nga_navarea", (partial(process_nga_navarea_warnings, chat_list),)),
         ("starship_doc", (partial(process_starship_documentaries, chat_list),)),
         (
             "starbase",

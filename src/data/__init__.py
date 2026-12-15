@@ -13,6 +13,7 @@ from src.data.faa_license_repo import faa_licenses
 from src.data.faa_repo import faa_activities
 from src.data.fcc_els_repo import fcc_els_applications
 from src.data.federal_register_repo import federal_register_documents
+from src.data.nga_navarea_repo import nga_navarea_warnings
 from src.data.notam_repo import (
     get_notams_needing_images,
     load_all_notams,
@@ -44,6 +45,7 @@ __all__ = [
     "uscg_bnm_notices",
     "uscg_lnm_notices",
     "amsa_navarea_warnings",
+    "nga_navarea_warnings",
     "starship_documentaries",
     "beach_alerts",
     "road_alerts",

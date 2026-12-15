@@ -48,6 +48,7 @@ _TABLES = (
     "uscg_bnm_notices",
     "uscg_lnm_notices",
     "amsa_navarea_warnings",
+    "nga_navarea_warnings",
     "starship_documentaries",
 )
 

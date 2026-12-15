@@ -177,6 +177,24 @@ Other options checked and rejected:
   fallback lists (`msi.nga.mil/apology_objects/DailyMem{IV,XII,PAC,LAN,ARC}.txt`)
   are current but carry no Starship warnings. Don't use it.
 
+  > **Revisited** (`feat/nga-navarea-iv`, 2026-12-15): NGA published the
+  > Starship Flight 16 Gulf corridor as **NAVAREA IV 2021/26** (20–22 Dec and
+  > 4–7 Jan, 2100–2255Z) while no Heartland BNM or Gulf LNM item carried it,
+  > so the bot missed it. It is now a source:
+  > `src/scrapers/nga_navarea_fetcher.py` reads the API
+  > (`?navArea=4&status=active&output=json`, a browser User-Agent) and falls
+  > back to `DailyMemIV.txt` while the API returns its 503 maintenance page;
+  > `prefill_nga_navarea.py` prefills it. A rocket-launch warning is kept
+  > when a polygon vertex lies in `NGA_STARSHIP_BOX` (around Starbase), and
+  > recorded without a post when its windows overlap a stored Starship BNM.
+  > API items look like `{"msgYear": 2026, "msgNumber": 1194, "navArea":
+  > "4", "text": "...", "issueDate": "010125Z DEC 2026", "authority": ...,
+  > "cancelDate": ...}` (from an archived response). The API was still in
+  > maintenance and the text list stopped at 9 Dec when this was built, so
+  > 2021/26's own text was not seen; the parser was checked against the 96
+  > warnings in that list (polygons, lettered areas, circles, `DAILY`
+  > windows) and a corridor rebuilt from the warning's card.
+
 ### Filtering
 
 Across the 100-item windows: Heartland had 4 `SPACE OPERATIONS` items, all
