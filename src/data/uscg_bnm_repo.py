@@ -15,8 +15,9 @@ This module imports only from ``src.data`` and ``src.core``.
 """
 
 import json
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+from src.data.connection import get_connection, transaction
 from src.data.repository import PostedItemRepository
 
 # Stored columns besides the notice_key key, in table order.
@@ -67,6 +68,17 @@ class UscgBnmRepository(PostedItemRepository):
             row["areas"] = json.loads(row.pop("areas_json") or "[]")
             row["windows"] = json.loads(row.pop("windows_json") or "[]")
         return rows
+
+    def safety_windows(self, db_path: Optional[str] = None) -> List[List[str]]:
+        """Every hazard window of the stored safety notices, posted or not.
+
+        Only Starship bulletins are stored, so these are the windows the bot
+        has already announced (or is about to) through a BNM.
+        """
+        with transaction(get_connection(db_path)) as cur:
+            cur.execute(f"SELECT windows_json FROM {self.table} WHERE kind = ?", ("SAFETY",))
+            rows = cur.fetchall()
+        return [w for r in rows for w in json.loads(r["windows_json"] or "[]")]
 
 
 uscg_bnm_notices = UscgBnmRepository()

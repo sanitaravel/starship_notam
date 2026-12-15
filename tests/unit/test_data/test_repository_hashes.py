@@ -16,6 +16,7 @@ import pytest
 
 from src.data import (
     amsa_navarea_warnings,
+    nga_navarea_warnings,
     beach_alerts,
     compass_files,
     faa_activities,
@@ -158,6 +159,18 @@ AMSA_NAVAREA_WARNING = {
     "windows": [["2026-12-20T21:08:00Z", "2026-12-20T23:30:00Z"]],
 }
 
+NGA_NAVAREA_WARNING = {
+    "warning_id": "NAVAREA IV 1194/26",
+    "number": "1194/26",
+    "issued_at": "2026-12-01T01:25:00Z",
+    "authority": "",
+    "regions": ["NORTH ATLANTIC", "VIRGINIA"],
+    "text": "NORTH ATLANTIC.\nVIRGINIA.\n1. HAZARDOUS OPERATIONS, ROCKET LAUNCHING",
+    "starship": False,
+    "areas": [],
+    "windows": [["2026-12-14T17:30:00Z", "2026-12-14T23:15:00Z"]],
+}
+
 EXPECTED_FAA_ACTIVITY = "192ff71ec0fe2b0074c8070078b237d717641730194a5cebd10e51166606816e"
 EXPECTED_FCC = "1432405b56c7b924a288e7bef4d68246763a5dff16a82152c7514a68f1c79e46"
 EXPECTED_LICENSE = "ca0fa1f8eaeef96e54d4a974b040b0b9baf630f4ce7c82b8ae5c369caadb9600"
@@ -169,6 +182,7 @@ EXPECTED_STARSHIP_DOC = "0986d149bab936936ad2e1030c352de91ad0aa4fe214e9f135f9932
 EXPECTED_USCG_BNM = "748624a2e3ab671a68a3b0530e94f42844282219eef442e4b2a4a8352a895785"
 EXPECTED_USCG_LNM = "c31a44308a3e17ada04aec292fa19db2115202e9c88d974c32fa1c57bbf02e17"
 EXPECTED_AMSA_NAVAREA = "1a916337dab24b3739c20bd38372c7c6b84ade51e6d9ca2b3fd1712f63fbacb9"
+EXPECTED_NGA_NAVAREA = "7c5b22b0ac8451d40915a10dcf21c53b71592a2a4678b4520a859698090e45eb"
 
 CASES = [
     (faa_activities.save, FAA_ACTIVITY, "faa_activities", "mission",
@@ -193,6 +207,8 @@ CASES = [
      "uscg_lnm_notices", "notice_key", EXPECTED_USCG_LNM),
     (amsa_navarea_warnings.save, AMSA_NAVAREA_WARNING,
      "amsa_navarea_warnings", "warning_id", EXPECTED_AMSA_NAVAREA),
+    (nga_navarea_warnings.save, NGA_NAVAREA_WARNING,
+     "nga_navarea_warnings", "warning_id", EXPECTED_NGA_NAVAREA),
 ]
 
 

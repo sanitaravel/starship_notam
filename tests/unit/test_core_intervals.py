@@ -27,6 +27,7 @@ def test_defaults():
         "uscg_bnm": 15,
         "uscg_lnm": 30,
         "amsa_navarea": 30,
+        "nga_navarea": 15,
         "starship_doc": 30,
         "starbase": 5,
     }

@@ -14,6 +14,7 @@ from src.scrapers.faa_fetcher import faa_advisory_fetcher
 from src.scrapers.faa_license_fetcher import fetch_faa_license
 from src.scrapers.fcc_els_fetcher import fetch_fcc_els_applications
 from src.scrapers.federal_register_fetcher import federal_register_documents_fetcher
+from src.scrapers.nga_navarea_fetcher import nga_navarea_fetcher, nga_navarea_text_fetcher
 from src.scrapers.notam_scraper import search_notams, search_notams_many
 from src.scrapers.regulations_gov_fetcher import (
     RegulationsGovFiles,
@@ -42,4 +43,6 @@ __all__ = [
     "uscg_lnm_index",
     "UscgLnmLayerFetcher",
     "amsa_navarea_fetcher",
+    "nga_navarea_fetcher",
+    "nga_navarea_text_fetcher",
 ]
