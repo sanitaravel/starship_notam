@@ -11,8 +11,8 @@ to one Telegram channel and/or one Discord channel (through a webhook), in
 Russian. Sources: FAA NOTAMs (map cards), FAA
 ATCSCC advisories, Starbase beach and road closures, FCC ELS, the FAA DRS
 launch licence, COMPASS, the Federal Register, Regulations.gov, SEC EDGAR,
-USCG Broadcast and Local Notices to Mariners and AMSA NAVAREA X warnings (map
-cards). Each item is stored in SQLite
+USCG Broadcast and Local Notices to Mariners, AMSA NAVAREA X and NGA NAVAREA
+IV warnings (map cards). Each item is stored in SQLite
 or PostgreSQL and posted once.
 
 `docs/source-research.md` holds the research behind each source: endpoints,

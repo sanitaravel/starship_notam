@@ -1,4 +1,4 @@
-"""Turn a stored NOTAM, BNM, LNM or NAVAREA row into the dict the card is drawn from."""
+"""Turn a stored NOTAM, BNM, LNM or NAVAREA (X or IV) row into the dict the card is drawn from."""
 
 from __future__ import annotations
 
@@ -251,6 +251,26 @@ def navarea_card_data(warning: dict) -> dict:
         "coords": _area_groups(warning.get("areas")),
         "radius_nm": None,
         "meta": "(ДЛЯ МОРСКОГО ТРАНСПОРТА) JRCC AUSTRALIA",
+        "author": "@sanitaravel",
+        "start": None,
+        "end": None,
+        "windows": _card_windows(warning.get("windows")),
+        "zone": None,
+        "top": None,
+        "area_color": AREA_BLUE,
+    }
+
+
+def nga_navarea_card_data(warning: dict) -> dict:
+    """Convert a stored NGA NAVAREA IV warning row into the dict the card is drawn from."""
+    vehicle = "SPACEX STARSHIP" if warning.get("starship") else "ВЕРОЯТНО SPACEX STARSHIP"
+    return {
+        "title": "NAVAREA IV",
+        "number": warning.get("number") or warning.get("warning_id") or "",
+        "details": f"ЗОНА ОПАСНОСТИ ПРИ ЗАПУСКЕ РАКЕТЫ ({vehicle})",
+        "coords": _area_groups(warning.get("areas")),
+        "radius_nm": None,
+        "meta": "(ДЛЯ МОРСКОГО ТРАНСПОРТА) NGA",
         "author": "@sanitaravel",
         "start": None,
         "end": None,

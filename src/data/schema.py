@@ -373,6 +373,35 @@ CREATE TABLE IF NOT EXISTS amsa_navarea_warnings (
     telegram_posted_at TEXT,
     telegram_message_id TEXT
 );
+-- NAVAREA IV warnings from NGA (config.NGA_NAVAREA_API_URL, or the text list
+-- at config.NGA_NAVAREA_TEXT_URL) taken as Starship's: rocket-launch areas
+-- starting in config.NGA_STARSHIP_BOX. warning_id is the warning number
+-- (UNIQUE key, e.g. "NAVAREA IV 2021/26"); a row is posted once, when the
+-- warning first appears, unless a Starship BNM already covered its windows
+-- (see nga_navarea_repo and the nga_navarea orchestrator).
+CREATE TABLE IF NOT EXISTS nga_navarea_warnings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    warning_id TEXT UNIQUE NOT NULL,
+
+    number TEXT,
+    issued_at TEXT,
+    authority TEXT,
+    regions_json TEXT,
+    text TEXT,
+    starship_named INTEGER DEFAULT 0,
+    areas_json TEXT,
+    windows_json TEXT,
+
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+
+    payload_hash TEXT,
+
+    telegram_posted INTEGER DEFAULT 0,
+    telegram_posted_at TEXT,
+    telegram_message_id TEXT
+);
 """
 
 # Columns added after a table was first released. Databases created before
@@ -457,7 +486,7 @@ def init_db(db_path: Optional[str] = None) -> None:
     starbase_road, fcc_els_applications, faa_licenses, compass_files,
     federal_register_documents, regulations_gov_documents, sec_edgar_filings,
     uscg_bnm_notices, uscg_lnm_notices, amsa_navarea_warnings,
-    starship_documentaries)
+    nga_navarea_warnings, starship_documentaries)
     exist and have every column listed in ``_ADDED_COLUMNS``.
 
     On failure, any pending transaction is rolled back so the database is never

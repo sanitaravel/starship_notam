@@ -15,7 +15,7 @@ and keeps the visualization layer independently importable.
 
 Submodules:
     render        render_notam_image, plot_single_notam, plot_bnm_notice,
-                  plot_lnm_notice, plot_navarea_warning
+                  plot_lnm_notice, plot_navarea_warning, plot_nga_navarea_warning
     card_data     stored NOTAM, BNM, LNM or NAVAREA row -> the dict the card is drawn from
     titles        short Russian title lines for Starship NOTAMs
     fallback_map  plain PIL map drawn when Cartopy rendering fails
@@ -27,12 +27,14 @@ Public entry points:
     plot_bnm_notice(notice, out_path) -> str
     plot_lnm_notice(notice, out_path) -> str
     plot_navarea_warning(warning, out_path) -> str
+    plot_nga_navarea_warning(warning, out_path) -> str
 """
 
 from src.visualization.image_composer.render import (
     plot_bnm_notice,
     plot_lnm_notice,
     plot_navarea_warning,
+    plot_nga_navarea_warning,
     plot_single_notam,
     render_notam_image,
 )
@@ -43,6 +45,7 @@ __all__ = [
     "plot_bnm_notice",
     "plot_lnm_notice",
     "plot_navarea_warning",
+    "plot_nga_navarea_warning",
     "plot_single_notam",
     "render_notam_image",
 ]

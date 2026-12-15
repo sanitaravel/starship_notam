@@ -84,6 +84,7 @@ DEFAULT_SOURCE_INTERVALS: dict[str, int] = {
     "uscg_bnm": 15,
     "uscg_lnm": 30,
     "amsa_navarea": 30,
+    "nga_navarea": 15,
     "starship_doc": 30,
     "starbase": 5,
 }
@@ -295,3 +296,23 @@ AMSA_NAVAREA_URL: str = "https://www.operations.amsa.gov.au/AMSA.Web.MSIPublicat
 # where Flights 4-6, 10, 11 and 13 came down):
 # (min_lat, max_lat, min_lon, max_lon) in decimal degrees.
 AMSA_STARSHIP_BOX: tuple = (-20.0, -12.0, 92.0, 100.0)
+
+# --- NGA NAVAREA IV warnings (Gulf and Caribbean) configuration ---
+
+# NGA broadcast-warning API; answers only a browser User-Agent. The query
+# selects the NAVAREA IV warnings in force, as JSON.
+NGA_NAVAREA_API_URL: str = "https://msi.nga.mil/api/publications/broadcast-warn"
+NGA_NAVAREA_API_PARAMS: dict = {"navArea": "4", "status": "active", "output": "json"}
+# Plain-text list of the same warnings, which NGA keeps serving while the API
+# is down for maintenance (it can lag the API by days).
+NGA_NAVAREA_TEXT_URL: str = "https://msi.nga.mil/apology_objects/DailyMemIV.txt"
+NGA_USER_AGENT: str = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+)
+
+# NAVAREA IV warnings never name the vehicle. A rocket-launch warning is taken
+# as Starship when one of its vertices falls in this box around Starbase,
+# where the launch and booster areas begin:
+# (min_lat, max_lat, min_lon, max_lon) in decimal degrees.
+NGA_STARSHIP_BOX: tuple = (25.5, 26.5, -97.6, -96.5)

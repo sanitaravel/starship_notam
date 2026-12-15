@@ -8,6 +8,7 @@ from src.visualization.image_composer.card_data import (
     bnm_card_data,
     lnm_card_data,
     navarea_card_data,
+    nga_navarea_card_data,
     notam_from_db_row,
 )
 from src.visualization.image_composer.fallback_map import draw_fallback_map
@@ -303,4 +304,13 @@ def plot_navarea_warning(warning: dict, out_path: str) -> str:
         return render_notam_image(navarea_card_data(warning), output_path=out_path)
     except Exception:
         logger.exception("plot_navarea_warning failed for %s", warning.get("warning_id"))
+        raise
+
+
+def plot_nga_navarea_warning(warning: dict, out_path: str) -> str:
+    """Blocking helper: render the area card of an NGA NAVAREA IV warning."""
+    try:
+        return render_notam_image(nga_navarea_card_data(warning), output_path=out_path)
+    except Exception:
+        logger.exception("plot_nga_navarea_warning failed for %s", warning.get("warning_id"))
         raise

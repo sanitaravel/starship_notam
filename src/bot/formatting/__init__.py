@@ -21,6 +21,7 @@ maritime warnings):
     uscg_bnm          format_uscg_bnm_notice(item) -> str
     uscg_lnm          format_uscg_lnm_notice(item) -> str
     amsa_navarea      format_amsa_navarea_warning(item) -> str
+    nga_navarea       format_nga_navarea_warning(item) -> str
     starship_doc      format_starship_documentary(item) -> str
 """
 
@@ -31,6 +32,7 @@ from src.bot.formatting.fcc_els import format_fcc_els_application
 from src.bot.formatting.federal_register import (
     format_federal_register_document,
 )
+from src.bot.formatting.nga_navarea import format_nga_navarea_warning
 from src.bot.formatting.notam import _CAPTION_LIMIT, build_notam_caption
 from src.bot.formatting.regulations_gov import format_regulations_gov_document
 from src.bot.formatting.sec_edgar import format_sec_edgar_filing
@@ -59,6 +61,7 @@ __all__ = [
     "format_uscg_bnm_notice",
     "format_uscg_lnm_notice",
     "format_amsa_navarea_warning",
+    "format_nga_navarea_warning",
     "format_starship_documentary",
     "translate_place",
 ]
