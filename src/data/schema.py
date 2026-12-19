@@ -402,6 +402,36 @@ CREATE TABLE IF NOT EXISTS nga_navarea_warnings (
     telegram_posted_at TEXT,
     telegram_message_id TEXT
 );
+
+-- Groups and channels the bot was added to, besides the configured channel
+-- (see telegram_chats_repo). Chat ids exceed 32 bits, so they are text.
+CREATE TABLE IF NOT EXISTS telegram_chats (
+    chat_id TEXT PRIMARY KEY,
+
+    chat_type TEXT,
+    title TEXT,
+    username TEXT,
+
+    state TEXT NOT NULL,
+    added_by TEXT,
+    migrated_from TEXT,
+
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- Destinations that already got an item still pending for another one.
+CREATE TABLE IF NOT EXISTS telegram_deliveries (
+    source TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    version TEXT NOT NULL,
+    destination TEXT NOT NULL,
+
+    message_id TEXT,
+    sent_at TEXT NOT NULL,
+
+    PRIMARY KEY (source, item_key, version, destination)
+);
 """
 
 # Columns added after a table was first released. Databases created before
@@ -486,7 +516,8 @@ def init_db(db_path: Optional[str] = None) -> None:
     starbase_road, fcc_els_applications, faa_licenses, compass_files,
     federal_register_documents, regulations_gov_documents, sec_edgar_filings,
     uscg_bnm_notices, uscg_lnm_notices, amsa_navarea_warnings,
-    nga_navarea_warnings, starship_documentaries)
+    nga_navarea_warnings, starship_documentaries, telegram_chats,
+    telegram_deliveries)
     exist and have every column listed in ``_ADDED_COLUMNS``.
 
     On failure, any pending transaction is rolled back so the database is never

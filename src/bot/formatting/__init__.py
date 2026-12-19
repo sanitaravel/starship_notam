@@ -13,6 +13,7 @@ maritime warnings):
                       format_faa_license(item) -> str
     starbase          format_road_alert(alert) -> str
                       format_beach_alert(alert) -> str
+    chats             format_chat_connected() -> str
     fcc_els           format_fcc_els_application(app) -> str
     compass           format_compass_file(item) -> str
     federal_register  format_federal_register_document(item) -> str
@@ -26,6 +27,7 @@ maritime warnings):
 """
 
 from src.bot.formatting.amsa_navarea import format_amsa_navarea_warning
+from src.bot.formatting.chats import format_chat_connected
 from src.bot.formatting.compass import format_compass_file
 from src.bot.formatting.faa import format_faa_activity, format_faa_license
 from src.bot.formatting.fcc_els import format_fcc_els_application
@@ -47,6 +49,7 @@ from src.bot.formatting.uscg_bnm import format_uscg_bnm_notice
 from src.bot.formatting.uscg_lnm import format_uscg_lnm_notice
 
 __all__ = [
+    "format_chat_connected",
     "DEST_TRANSLATION",
     "build_notam_caption",
     "format_beach_alert",

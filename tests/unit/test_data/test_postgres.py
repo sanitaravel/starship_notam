@@ -24,6 +24,8 @@ from src.data import (
     load_all_notams,
     mark_image_generated,
     save_notam,
+    telegram_chats,
+    telegram_deliveries,
 )
 from src.data.connection import is_postgres
 from src.data.schema import _ADDED_COLUMNS
@@ -50,6 +52,8 @@ _TABLES = (
     "amsa_navarea_warnings",
     "nga_navarea_warnings",
     "starship_documentaries",
+    "telegram_chats",
+    "telegram_deliveries",
 )
 
 
@@ -182,3 +186,16 @@ def test_compass_round_trip(pg):
     assert [r["file_uuid"] for r in compass_files.needing_post(pg)] == ["u1"]
     compass_files.mark_posted("u1", 12345, pg)
     assert compass_files.needing_post(pg) == []
+
+
+def test_telegram_chat_round_trip(pg):
+    chat = {"chat_id": "-5", "chat_type": "group", "title": "Pad", "username": None}
+    telegram_chats.save(chat, "active", added_by="1", db_path=pg)
+    telegram_deliveries.record("FCC", "F1", "v1", "-5", 7, pg)
+
+    assert telegram_chats.migrate("-5", "-1001234567890", pg)
+
+    assert [c["chat_id"] for c in telegram_chats.active(pg)] == ["-1001234567890"]
+    assert list(telegram_deliveries.sent("FCC", "F1", "v1", pg)) == ["-1001234567890"]
+    telegram_deliveries.clear("FCC", "F1", pg)
+    assert telegram_deliveries.sent("FCC", "F1", "v1", pg) == {}

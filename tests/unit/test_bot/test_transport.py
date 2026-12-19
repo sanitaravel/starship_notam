@@ -10,7 +10,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from telegram.error import BadRequest, Forbidden, RetryAfter, TimedOut
+from telegram.error import BadRequest, ChatMigrated, Forbidden, RetryAfter, TimedOut
 
 from src.bot import transport
 
@@ -111,3 +111,79 @@ async def test_photo_gives_up_after_max_attempts(monkeypatch, sleeps, tmp_path):
 
     assert await transport.send_photo("chat", str(photo)) is None
     assert bot.calls == transport._MAX_ATTEMPTS
+
+
+class ChatEvents:
+    """Records the chat changes transport reports."""
+
+    def __init__(self):
+        self.gone, self.migrated = [], []
+
+    def on_gone(self, chat_id):
+        self.gone.append(chat_id)
+
+    def on_migrated(self, old_id, new_id):
+        self.migrated.append((old_id, new_id))
+
+
+@pytest.fixture
+def chat_events(monkeypatch):
+    events = ChatEvents()
+    monkeypatch.setattr(transport, "_chat_listener", events)
+    return events
+
+
+@pytest.mark.parametrize(
+    "error", [Forbidden("bot was kicked"), BadRequest("Chat not found")]
+)
+async def test_unreachable_chat_is_reported(monkeypatch, sleeps, chat_events, error):
+    _use(monkeypatch, FakeBot(error))
+
+    assert await transport.send_message("-5", "hi") is None
+    assert chat_events.gone == ["-5"]
+
+
+async def test_other_errors_do_not_report_the_chat(monkeypatch, sleeps, chat_events):
+    _use(monkeypatch, FakeBot(BadRequest("can't parse entities")))
+
+    await transport.send_message("-5", "hi")
+
+    assert chat_events.gone == []
+
+
+@pytest.mark.parametrize("kind", ["message", "photo"])
+async def test_migrated_group_is_sent_to_under_its_new_id(
+    monkeypatch, sleeps, chat_events, tmp_path, kind
+):
+    used = []
+
+    class MigratingBot(FakeBot):
+        async def send_message(self, **kwargs):
+            used.append(kwargs["chat_id"])
+            return await super().send_message(**kwargs)
+
+        async def send_photo(self, **kwargs):
+            used.append(kwargs["chat_id"])
+            return await super().send_photo(**kwargs)
+
+    _use(monkeypatch, MigratingBot(ChatMigrated(-1005)))
+    if kind == "photo":
+        photo = tmp_path / "map.png"
+        photo.write_bytes(b"png")
+        result = await transport.send_photo("-5", str(photo))
+    else:
+        result = await transport.send_message("-5", "hi")
+
+    assert result == 42
+    assert used == ["-5", "-1005"]
+    assert chat_events.migrated == [("-5", "-1005")]
+
+
+async def test_failing_listener_does_not_break_the_send(monkeypatch, sleeps, chat_events):
+    def broken(old_id, new_id):
+        raise RuntimeError("database is locked")
+
+    chat_events.on_migrated = broken
+    _use(monkeypatch, FakeBot(ChatMigrated(-1005)))
+
+    assert await transport.send_message("-5", "hi") == 42
