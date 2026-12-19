@@ -1,7 +1,7 @@
 """SpaceX Starship documentary playlist parsing.
 
 Each episode of SpaceX's Starship documentary series is published as an HLS
-video under ``content.spacex.com`` (see :data:`core.config.STARSHIP_DOC_URL`).
+video under ``content.spacex.com`` (see :data:`core.config.STARSHIP_DOC_URLS`).
 The fetcher downloads one rendition's media playlist, a plain-text VOD
 playlist listing the video's segments::
 

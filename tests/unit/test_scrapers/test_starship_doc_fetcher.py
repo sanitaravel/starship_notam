@@ -32,7 +32,8 @@ class FakeResponse:
 
 @pytest.fixture
 def online(monkeypatch):
-    """Serve episode numbers in ``online.numbers``; everything else is a 404.
+    """Serve episode numbers in ``online.numbers`` (``docuseries`` folder) and
+    ``online.old_numbers`` (``documentary`` folder); everything else is a 404.
 
     ``online.overrides`` maps a number to a response or an exception to raise.
     """
@@ -40,28 +41,67 @@ def online(monkeypatch):
 
     def fake_get(url, **kwargs):
         number = int(url.rsplit("Ep", 1)[1][:3])
-        calls.append(number)
+        if number not in calls:
+            calls.append(number)
+        fake_get.urls.append(url)
         override = fake_get.overrides.get(number)
         if isinstance(override, Exception):
             raise override
         if override is not None:
             return override
-        return FakeResponse() if number in fake_get.numbers else FakeResponse(404, "<Error/>")
+        served = fake_get.numbers if "/docuseries/" in url else fake_get.old_numbers
+        return FakeResponse() if number in served else FakeResponse(404, "<Error/>")
 
     fake_get.numbers = set()
+    fake_get.old_numbers = set()
+    fake_get.urls = []
     fake_get.overrides = {}
     fake_get.calls = calls
     monkeypatch.setattr(fetcher_module.requests, "get", fake_get)
     return fake_get
 
 
+BASE = "https://content.spacex.com/cms-assets/content-hub"
+NEW_4K = BASE + "/docuseries/StarshipDoc_Ep005-000/StarshipDoc_Ep005-4k-000.m3u8"
+OLD_4K = BASE + "/documentary/StarshipDoc_Ep004/StarshipDoc_Ep004-4k.m3u8"
+
+
 def test_urls():
+    new, old = config.STARSHIP_DOC_URLS
     assert episode_id(4) == "StarshipDoc_Ep004"
-    assert episode_url(4) == (
-        "https://content.spacex.com/cms-assets/content-hub/documentary/"
-        "StarshipDoc_Ep004/StarshipDoc_Ep004.m3u8"
-    )
-    assert episode_url(4, "-4k").endswith("/StarshipDoc_Ep004/StarshipDoc_Ep004-4k.m3u8")
+    assert episode_url(new, 5, "-4k") == NEW_4K
+    assert episode_url(new, 5) == NEW_4K.replace("-4k", "")
+    assert episode_url(old, 4, "-4k") == OLD_4K
+    assert episode_url(old, 4) == OLD_4K.replace("-4k", "")
+
+
+def test_finds_episodes_in_both_folders(online):
+    online.old_numbers = {4}
+    online.numbers = {5}
+
+    episodes = starship_documentary_fetcher.fetch_after(3)
+
+    assert [(e["episode_id"], e["playlist_url"], e["master_url"]) for e in episodes] == [
+        ("StarshipDoc_Ep004", OLD_4K, OLD_4K.replace("-4k", "")),
+        ("StarshipDoc_Ep005", NEW_4K, NEW_4K.replace("-4k", "")),
+    ]
+
+
+def test_episode_in_both_folders_is_returned_once_from_the_new_one(online):
+    online.old_numbers = online.numbers = {5}
+
+    (episode,) = starship_documentary_fetcher.fetch_after(4)
+
+    assert episode["playlist_url"] == NEW_4K
+
+
+def test_failure_in_the_second_folder_fails_the_fetch(online, monkeypatch):
+    def fake_get(url, **kwargs):
+        return FakeResponse(404 if "/docuseries/" in url else 500, "")
+
+    monkeypatch.setattr(fetcher_module.requests, "get", fake_get)
+
+    assert starship_documentary_fetcher.fetch_after(4) is None
 
 
 def test_exported_from_package():
@@ -79,8 +119,8 @@ def test_fetch_after_zero_finds_every_episode(online):
         "episode": 4,
         "duration_seconds": 90,
         "published_at": "2026-11-06T13:44:03Z",
-        "master_url": episode_url(4),
-        "playlist_url": episode_url(4, "-4k"),
+        "master_url": episode_url(config.STARSHIP_DOC_URLS[0], 4),
+        "playlist_url": episode_url(config.STARSHIP_DOC_URLS[0], 4, "-4k"),
     }
     # Probing stops after the default lookahead of 2 misses: Ep005, Ep006.
     assert online.calls == [1, 2, 3, 4, 5, 6]

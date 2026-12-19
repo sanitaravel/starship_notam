@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS sec_edgar_filings (
     telegram_message_id TEXT
 );
 -- Episodes of SpaceX's Starship documentary series, found by probing the HLS
--- playlist URLs (config.STARSHIP_DOC_URL). episode_id is the folder name
+-- playlist URLs (config.STARSHIP_DOC_URLS). episode_id is the episode name
 -- (UNIQUE key, e.g. "StarshipDoc_Ep004"); a row is posted once, when the
 -- episode first appears (see starship_doc_repo).
 CREATE TABLE IF NOT EXISTS starship_documentaries (

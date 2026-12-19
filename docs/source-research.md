@@ -364,7 +364,13 @@ content CDN. Researched live on **2026-11-08**, not with the sources above.
 - **No key**, plain `requests`. Served through Cloudflare
   (`Cache-Control` max-age 600, so a new episode can take up to 10 minutes to
   show up everywhere).
-- **URL pattern:** each episode has its own folder,
+- **URL pattern (Ep005 on, seen 2026-12-19):** the folder and every playlist
+  name end in `-000`:
+  `https://content.spacex.com/cms-assets/content-hub/docuseries/StarshipDoc_Ep{n:03d}-000/`
+  holds `StarshipDoc_EpNNN-000.m3u8` (master) and
+  `StarshipDoc_EpNNN-720p-000.m3u8`, `-1080p-000.m3u8`, `-4k-000.m3u8`.
+  Ep001 to Ep004 answer 404 there, and Ep005 answers 404 under the old pattern.
+- **URL pattern (Ep001 to Ep004):** each episode has its own folder,
   `https://content.spacex.com/cms-assets/content-hub/documentary/StarshipDoc_Ep{n:03d}/`,
   holding:
 
@@ -421,17 +427,17 @@ StarshipDoc_Ep003-4k3.ts
 
 ### Implementation notes
 
-- **Key:** the folder name (`StarshipDoc_Ep004`), stored in the
+- **Key:** the episode id (`StarshipDoc_Ep004`, without the `-000` suffix), stored in the
   `starship_documentaries` table with the episode number.
-- **Probing:** fetch the `-4k.m3u8` playlist of each number after the highest
-  stored episode. Stop after `STARSHIP_DOC_LOOKAHEAD` (default 2) numbers in
+- **Probing:** fetch the 4K playlist of each number after the highest stored
+  episode, under the new URL pattern and then the old one (`STARSHIP_DOC_URLS`). Stop after `STARSHIP_DOC_LOOKAHEAD` (default 2) numbers in
   a row are not online, so a skipped number doesn't hide later episodes.
   403/404/410, or a 200 without the `#EXTM3U` header, means "not released";
   any other error fails the whole fetch, so nothing is mistaken for "no new
   episodes".
 - **Posts:** episode number, length (sum of `#EXTINF`), upload time from
   `Last-Modified`, and links to the master and 4K playlists.
-- **Interval:** 30 minutes (`STARSHIP_DOC_INTERVAL_MINUTES`).
+- **Interval:** 5 minutes (`STARSHIP_DOC_INTERVAL_MINUTES`).
 - **First run:** `prefill_starship_doc.py --if-empty` probes from episode 1
   and marks every released episode as posted.
 
@@ -601,7 +607,7 @@ Pacific areas are in sections 6 and 7.
 - **Coordinates:** use `geometry` for the map; parse `DESCRIPTION` with the
   dashed-DM normalisation already used for BNMs only when stitching an
   antimeridian pair.
-- **Interval:** 30 minutes (`USCG_LNM_INTERVAL_MINUTES`).
+- **Interval:** 10 minutes (`USCG_LNM_INTERVAL_MINUTES`).
 
 ---
 
