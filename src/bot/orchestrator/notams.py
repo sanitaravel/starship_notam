@@ -9,7 +9,7 @@ from pathlib import Path
 
 from src.bot.formatting import build_notam_caption
 from src.bot.orchestrator import shutdown
-from src.bot.transport import send_photo
+from src.bot.orchestrator.posting import Delivery
 from src.core import config
 from src.core.logging import logger
 from src.data import get_notams_needing_images, mark_image_generated, save_notam
@@ -129,6 +129,7 @@ async def process_notam_images(chat_list: list[str]) -> None:
                 mark_image_generated(name, config.DB_PATH)
                 continue
 
+            delivery = Delivery("NOTAM", name, parsed)
             outpath = str(_MAPS_DIR / f"{name}_map.png")
             try:
                 # plot_single_notam is blocking (matplotlib) — run in a thread.
@@ -140,24 +141,13 @@ async def process_notam_images(chat_list: list[str]) -> None:
                 logger.exception(f"Failed to generate image for {name}")
                 continue
 
-            success_any = False
             caption = build_notam_caption(name, parsed)
-            for chat_id in chat_list:
-                try:
-                    sent = await send_photo(chat_id, outpath, caption=caption)
-                    if sent:
-                        success_any = True
-                    # small pause to reduce likelihood of rate limiting
-                    await asyncio.sleep(0.2)
-                except Exception:
-                    logger.exception(f"Error sending image to chat {chat_id}")
-
-            if success_any:
-                logger.info(
-                    f"Sent image for {name}; marking in DB and deleting file"
-                )
+            # small pause to reduce likelihood of rate limiting
+            if await delivery.send(chat_list, caption, outpath, pause=0.2):
+                logger.info(f"Marking {name} in DB and deleting its image")
                 try:
                     mark_image_generated(name, config.DB_PATH)
+                    delivery.clear()
                 except Exception:
                     logger.exception(
                         f"Failed to mark image_generated for {name}"
@@ -166,10 +156,6 @@ async def process_notam_images(chat_list: list[str]) -> None:
                     os.remove(outpath)
                 except Exception:
                     logger.exception(f"Failed to delete image {outpath}")
-            else:
-                logger.error(
-                    f"Failed to send image for {name} to any configured chat; keeping file for retry"
-                )
 
         except Exception:
             logger.exception(f"Unhandled error while processing {name}")

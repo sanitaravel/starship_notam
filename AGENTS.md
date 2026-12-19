@@ -7,8 +7,8 @@ rules for changing it.
 ## What this is
 
 A Python 3.12 bot that watches Starship-related sources and posts new items
-to one Telegram channel and/or one Discord channel (through a webhook), in
-Russian. Sources: FAA NOTAMs (map cards), FAA
+to a Telegram channel, the Telegram chats allowed users add it to, and/or one
+Discord channel (through a webhook), in Russian. Sources: FAA NOTAMs (map cards), FAA
 ATCSCC advisories, Starbase beach and road closures, FCC ELS, the FAA DRS
 launch licence, COMPASS, the Federal Register, Regulations.gov, SEC EDGAR,
 USCG Broadcast and Local Notices to Mariners, AMSA NAVAREA X and NGA NAVAREA
@@ -30,7 +30,8 @@ source or add one.
 | `src/bot/formatting/` | Telegram HTML messages, one module per source |
 | `src/bot/discord_markdown.py` | Converts that HTML to Discord markdown and splits long posts |
 | `src/bot/orchestrator/` | One module per source (fetch, save, post), `loop.py` runs them all each cycle |
-| `src/bot/transport.py` | The only module that talks to the Telegram API; hands `DiscordWebhook` destinations to `discord_webhook.py`, the only module that talks to Discord |
+| `src/bot/telegram_updates.py` | Long-polls Telegram for chats the bot is added to or removed from; runs only with `TELEGRAM_ALLOWED_USER_IDS` set. `orchestrator/chats.py` decides what to do |
+| `src/bot/transport.py` | The only module that sends to the Telegram API; hands `DiscordWebhook` destinations to `discord_webhook.py`, the only module that talks to Discord |
 | `src/visualization/` | Map rendering (Cartopy) and the PIL card shared by NOTAMs and BNMs |
 | `prefill_*.py` | One-off scripts that mark everything a source lists now as already posted |
 | `tests/unit/`, `tests/integration/` | pytest suite |

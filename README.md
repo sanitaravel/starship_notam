@@ -75,8 +75,10 @@ POSTGRES_PASSWORD=ChooseALongRandomPassword
   are the same Russian messages as on Telegram, with NOTAM, BNM, LNM and
   NAVAREA map cards
   attached as images; a message over Discord's 2,000-character limit is
-  split in two. An item counts as posted once either destination accepted
-  it, so if one of them is down at that moment, it misses that item.
+  split in two. If one destination is down, the item is sent to it again on
+  the following cycles, for up to 6 hours after the first one got it.
+- **`TELEGRAM_ALLOWED_USER_IDS`** (optional) lets you connect more Telegram
+  groups and channels; see [More groups and channels](#more-groups-and-channels).
 - **`DISCORD_WEBHOOK_URL`** contains the webhook's secret token: anyone with
   it can post to the channel. Keep it out of screenshots and issues; the bot
   never writes it to the log. If it leaks, delete the webhook in Discord and
@@ -214,7 +216,8 @@ layers, the AMSA NAVAREA X page, the NGA NAVAREA IV warnings and the Starship do
 - **`Unauthorized` in the bot log**: the token in `TELEGRAM_BOT_TOKEN` is
   wrong.
 - **`Forbidden` or `chat not found` in the bot log**: the bot is not an admin
-  of the channel, or `TELEGRAM_CHANNEL_ID` is wrong.
+  of the channel, or `TELEGRAM_CHANNEL_ID` is wrong. A connected group or
+  channel is dropped from the list when this happens; add the bot again.
 - **`Discord rejected ... HTTP 401` or `HTTP 404`**: the webhook was deleted
   or `DISCORD_WEBHOOK_URL` is mistyped. Copy the URL again.
 - **`No destination configured`** or **`must be set together`**: set
@@ -224,6 +227,30 @@ layers, the AMSA NAVAREA X page, the NGA NAVAREA IV warnings and the Starship do
   the database was created (see step 2).
 - **Changed `.env`?** Run `docker compose up -d` so the containers are
   recreated with the new values. `restart` keeps the old ones.
+
+## More groups and channels
+
+Besides `TELEGRAM_CHANNEL_ID`, the bot can post to every Telegram group and
+channel you add it to:
+
+1. Set `TELEGRAM_ALLOWED_USER_IDS` in `.env` to your numeric Telegram user id
+   (several ids are separated by commas) and run `docker compose up -d`. If you
+   don't know your id, set any number first and send the bot `/start` in a
+   private chat: the bot log shows your id.
+2. Add the bot to the chat:
+   - **Group:** open `https://t.me/<bot>?startgroup=add`. The bot confirms in the
+     group. It needs the right to send messages and photos, not admin rights.
+   - **Channel:** open `https://t.me/<bot>?startchannel&admin=post_messages`, or
+     add it as an administrator with permission to post. The bot posts no
+     confirmation there; the log says `Now posting to channel ...`.
+
+A chat gets the items found from then on. Remove the bot from a chat to
+disconnect it. When a user who is not on the list adds the bot, it leaves again.
+
+- **The bot is already in the chat?** Telegram does not report that again. In a
+  group, send `/start@<bot>`. In a channel, remove the bot and add it back.
+- **Only one running bot per token** can listen for new chats; a second one
+  logs `Conflict`. Use a separate test bot for development.
 
 ## Running without Docker
 

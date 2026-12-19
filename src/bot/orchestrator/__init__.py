@@ -23,6 +23,7 @@ Submodules:
     schedule          StepScheduler: which sources are due this cycle
     shutdown          stop requests (SIGTERM/SIGINT) shared by the steps
     posting           post_pending: send an item, then mark it posted
+    chats             connect the groups and channels the bot is added to
     notams            scrape NOTAMs, render and send their images
     faa               FAA planned activities and launch licenses
     fcc_els           FCC ELS applications

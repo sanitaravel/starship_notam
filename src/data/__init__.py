@@ -25,6 +25,7 @@ from src.data.schema import init_db
 from src.data.sec_edgar_repo import sec_edgar_filings
 from src.data.starbase_repo import beach_alerts, road_alerts
 from src.data.starship_doc_repo import starship_documentaries
+from src.data.telegram_chats_repo import telegram_chats, telegram_deliveries
 from src.data.uscg_bnm_repo import uscg_bnm_notices
 from src.data.uscg_lnm_repo import uscg_lnm_notices
 
@@ -49,4 +50,6 @@ __all__ = [
     "starship_documentaries",
     "beach_alerts",
     "road_alerts",
+    "telegram_chats",
+    "telegram_deliveries",
 ]
