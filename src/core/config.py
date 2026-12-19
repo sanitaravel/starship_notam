@@ -22,7 +22,7 @@ load_dotenv(dotenv_path=str(_dotenv_path), override=True)
 
 TELEGRAM_BOT_TOKEN: str = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip().strip('"')
 
-# The single Telegram channel the bot posts to. Set only in .env. Use the
+# The Telegram channel the bot always posts to. Set only in .env. Use the
 # channel's numeric id (typically the -100... form) or its public @username.
 # The bot must be an administrator of the channel with permission to post.
 TELEGRAM_CHANNEL_ID: str = os.environ.get("TELEGRAM_CHANNEL_ID", "").strip().strip('"')
@@ -31,6 +31,30 @@ if bool(TELEGRAM_BOT_TOKEN) != bool(TELEGRAM_CHANNEL_ID):
     raise RuntimeError(
         "TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL_ID must be set together. "
         "Set both to post to Telegram, or neither to skip it."
+    )
+
+
+def allowed_user_ids(raw: str) -> frozenset[int]:
+    """Parse a comma-separated list of Telegram user ids."""
+    try:
+        return frozenset(int(part) for part in raw.split(",") if part.strip())
+    except ValueError:
+        raise RuntimeError(
+            "TELEGRAM_ALLOWED_USER_IDS must be numeric Telegram user ids "
+            f"separated by commas, got {raw!r}"
+        ) from None
+
+
+# Telegram users who may connect the bot to more groups and channels by adding
+# it there. While empty, the bot never reads updates and posts only to
+# TELEGRAM_CHANNEL_ID.
+TELEGRAM_ALLOWED_USER_IDS: frozenset[int] = allowed_user_ids(
+    os.environ.get("TELEGRAM_ALLOWED_USER_IDS", "").strip().strip('"')
+)
+
+if TELEGRAM_ALLOWED_USER_IDS and not TELEGRAM_BOT_TOKEN:
+    raise RuntimeError(
+        "TELEGRAM_ALLOWED_USER_IDS needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL_ID."
     )
 
 # Discord channel webhook the bot posts to (Channel settings -> Integrations ->

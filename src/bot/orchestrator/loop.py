@@ -14,6 +14,8 @@ from functools import partial
 from src.bot.discord_webhook import DiscordWebhook
 from src.bot.orchestrator import shutdown
 from src.bot.orchestrator.amsa_navarea import process_amsa_navarea_warnings
+from src.bot.orchestrator.chats import is_configured_channel
+from src.bot.orchestrator.chats import watch as watch_chats
 from src.bot.orchestrator.compass import process_compass_files
 from src.bot.orchestrator.faa import process_faa_activities, process_faa_licenses
 from src.bot.orchestrator.fcc_els import process_fcc_els_applications
@@ -40,18 +42,38 @@ from src.bot.orchestrator.uscg_bnm import process_uscg_bnm_notices
 from src.bot.orchestrator.uscg_lnm import process_uscg_lnm_notices
 from src.core import config
 from src.core.logging import logger
-from src.data import init_db
+from src.data import init_db, telegram_chats
 from src.healthcheck import write_heartbeat
 
 
 def destinations() -> list[str | DiscordWebhook]:
-    """Return the configured destinations: the Telegram channel and/or Discord webhook."""
+    """Return where to post: the configured Telegram channel and/or Discord
+    webhook, plus the Telegram chats an allowed user added the bot to."""
     chat_list: list[str | DiscordWebhook] = []
     if config.TELEGRAM_CHANNEL_ID:
-        chat_list.append(config.TELEGRAM_CHANNEL_ID)
+        chat_list.extend(_telegram_chat_ids())
     if config.DISCORD_WEBHOOK_URL:
         chat_list.append(DiscordWebhook(config.DISCORD_WEBHOOK_URL))
     return chat_list
+
+
+def _telegram_chat_ids() -> list[str]:
+    """Return the configured channel and the connected chats, each once."""
+    configured = config.TELEGRAM_CHANNEL_ID
+    if not config.TELEGRAM_ALLOWED_USER_IDS:
+        return [configured]
+    try:
+        # A configured group that became a supergroup has a new id.
+        current = telegram_chats.migrated_to(configured, config.DB_PATH) or configured
+        connected = telegram_chats.active(config.DB_PATH)
+    except Exception:
+        logger.exception("Could not read the connected chats; using the configured channel")
+        return [configured]
+    return [current] + [
+        chat["chat_id"]
+        for chat in connected
+        if chat["chat_id"] != current and not is_configured_channel(chat)
+    ]
 
 
 def _sources(
@@ -114,7 +136,8 @@ async def generate_and_send(scheduler: StepScheduler | None = None) -> None:
     Each step is independently wrapped in try/except (inside the step
     functions), so a failure in one step does not prevent the others from
     running. All content is delivered to every configured destination (see
-    :func:`destinations`); an item counts as posted once any of them got it.
+    :func:`destinations`); an item counts as posted once all of them got it
+    (see ``posting``).
     After a stop request the cycle ends early, between items (see
     ``shutdown``).
     """
@@ -155,14 +178,14 @@ def ensure_setup() -> None:
     configured, but we keep an explicit guard here for defensive clarity and
     ensure the database schema exists before the loop starts.
     """
-    if not destinations():
+    if not (config.TELEGRAM_CHANNEL_ID or config.DISCORD_WEBHOOK_URL):
         logger.error(
             "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL_ID, or DISCORD_WEBHOOK_URL"
         )
         raise SystemExit(1)
-    logger.info("Posting to: " + ", ".join(str(d) for d in destinations()))
-    # ensure DB exists/initialized
+    # ensure DB exists/initialized (before destinations() reads the chats)
     init_db(config.DB_PATH)
+    logger.info("Posting to: " + ", ".join(str(d) for d in destinations()))
 
 
 async def sleep_until_next_run(stop: asyncio.Event) -> None:
@@ -223,6 +246,11 @@ async def main_loop() -> None:
 
     scheduler = StepScheduler(60 / config.RUNS_PER_HOUR)
 
+    # Runs beside the cycles, so a chat is connected at once.
+    chat_watcher = (
+        asyncio.create_task(watch_chats()) if config.TELEGRAM_ALLOWED_USER_IDS else None
+    )
+
     try:
         while not stop.is_set():
             try:
@@ -238,6 +266,9 @@ async def main_loop() -> None:
     except asyncio.CancelledError:
         pass
     finally:
+        if chat_watcher:
+            chat_watcher.cancel()
+            await asyncio.gather(chat_watcher, return_exceptions=True)
         remove_stop_handlers()
         shutdown.clear_stop_event()
 

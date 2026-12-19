@@ -418,3 +418,31 @@ def test_sources_match_the_configured_intervals():
     names = [name for name, _ in loop._sources([])]
 
     assert names == list(loop.config.DEFAULT_SOURCE_INTERVALS)
+
+
+@pytest.mark.parametrize("allowed, watched", [(frozenset({1}), True), (frozenset(), False)])
+async def test_updates_are_read_only_with_an_allowlist(
+    monkeypatch, loop_harness, allowed, watched
+):
+    set_cycle, _ = loop_harness
+    captured = capture_stop_event(monkeypatch)
+    events = []
+
+    async def watch():
+        events.append("started")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            events.append("stopped")
+
+    async def cycle(*args):
+        await asyncio.sleep(0)
+        captured["stop"].set()
+
+    set_cycle(cycle)
+    monkeypatch.setattr(loop, "watch_chats", watch)
+    monkeypatch.setattr(loop.config, "TELEGRAM_ALLOWED_USER_IDS", allowed)
+
+    await asyncio.wait_for(loop.main_loop(), timeout=5)
+
+    assert events == (["started", "stopped"] if watched else [])
