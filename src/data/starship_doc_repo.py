@@ -2,7 +2,7 @@
 
 Stores rows of the ``starship_documentaries`` table through
 :class:`~src.data.repository.PostedItemRepository`. Every released episode of
-SpaceX's Starship documentary series is recorded, keyed by its folder name
+SpaceX's Starship documentary series is recorded, keyed by its episode name
 (e.g. ``StarshipDoc_Ep004``), and posted once, when it first appears.
 :meth:`StarshipDocRepository.latest_episode` tells the fetcher where to
 resume probing.

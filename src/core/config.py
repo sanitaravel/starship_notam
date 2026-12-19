@@ -99,17 +99,17 @@ RUNS_PER_HOUR: int = int(os.environ.get("RUNS_PER_HOUR", "12"))
 DEFAULT_SOURCE_INTERVALS: dict[str, int] = {
     "notams": 10,
     "faa_advisories": 5,
-    "fcc_els": 30,
-    "faa_drs": 60,
-    "compass": 30,
-    "federal_register": 30,
-    "regulations_gov": 30,
+    "fcc_els": 10,
+    "faa_drs": 10,
+    "compass": 10,
+    "federal_register": 10,
+    "regulations_gov": 10,
     "sec_edgar": 10,
-    "uscg_bnm": 15,
-    "uscg_lnm": 30,
-    "amsa_navarea": 30,
-    "nga_navarea": 15,
-    "starship_doc": 30,
+    "uscg_bnm": 10,
+    "uscg_lnm": 10,
+    "amsa_navarea": 10,
+    "nga_navarea": 10,
+    "starship_doc": 5,
     "starbase": 5,
 }
 
@@ -270,11 +270,15 @@ SEC_EDGAR_FORMS: tuple = (
 
 # --- SpaceX Starship documentary series configuration ---
 
-# HLS playlist of one episode: {id} is the folder name (StarshipDoc_Ep004) and
-# {variant} "" for the master playlist or "-4k" for the 4K rendition.
-STARSHIP_DOC_URL: str = (
+# HLS playlist of one episode: {id} is the episode id (StarshipDoc_Ep004) and
+# {variant} "" for the master playlist or "-4k" for the 4K rendition. Every
+# number is looked up under each pattern in turn: Ep005 moved to the first one,
+# Ep001 to Ep004 are only under the second.
+STARSHIP_DOC_URLS: tuple[str, ...] = (
+    "https://content.spacex.com/cms-assets/content-hub/docuseries/"
+    "{id}-000/{id}{variant}-000.m3u8",
     "https://content.spacex.com/cms-assets/content-hub/documentary/"
-    "{id}/{id}{variant}.m3u8"
+    "{id}/{id}{variant}.m3u8",
 )
 
 # How many consecutive episode numbers past the newest known one are probed
