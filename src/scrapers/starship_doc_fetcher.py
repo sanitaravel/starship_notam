@@ -1,10 +1,11 @@
 """HTTP-based SpaceX Starship documentary episode discovery.
 
 SpaceX publishes its Starship documentary series as HLS videos at predictable
-URLs (:data:`core.config.STARSHIP_DOC_URL`): episode *n* lives in
-``StarshipDoc_Ep{n:03d}/``, with a master playlist ``StarshipDoc_EpNNN.m3u8``
-(720p, 1080p and 4K renditions) next to ``StarshipDoc_EpNNN-4k.m3u8``. There is
-no index of episodes, so new ones are found by probing the numbers after the
+URLs (:data:`core.config.STARSHIP_DOC_URLS`): each episode has its own folder
+with a master playlist (720p, 1080p and 4K renditions) next to the 4K one.
+Ep001 to Ep004 are in ``documentary/StarshipDoc_EpNNN/``, later ones in
+``docuseries/StarshipDoc_EpNNN-000/``, so every number is looked up in both.
+There is no index of episodes, so new ones are found by probing the numbers after the
 newest known episode: a released episode answers 200 with a playlist, an
 unreleased one 404.
 
@@ -42,9 +43,11 @@ def episode_id(number: int) -> str:
     return f"StarshipDoc_Ep{number:03d}"
 
 
-def episode_url(number: int, variant: str = "") -> str:
-    """Playlist URL of episode *number*; ``variant`` ``""`` (master) or ``"-4k"``."""
-    return config.STARSHIP_DOC_URL.format(id=episode_id(number), variant=variant)
+def episode_url(pattern: str, number: int, variant: str = "") -> str:
+    """Playlist URL of episode *number* under *pattern*, one of
+    :data:`core.config.STARSHIP_DOC_URLS`; ``variant`` is ``""`` (master) or
+    ``"-4k"``."""
+    return pattern.format(id=episode_id(number), variant=variant)
 
 
 class StarshipDocFetcher:
@@ -55,16 +58,27 @@ class StarshipDocFetcher:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; starship_notam bot)"}
 
     def _probe(self, number: int):
-        """Return episode *number*'s record, ``_NOT_RELEASED``, or None on failure."""
-        url = episode_url(number, "-4k")
+        """Return episode *number*'s record, ``_NOT_RELEASED``, or None on failure.
+
+        The first URL pattern that has the episode wins.
+        """
+        for pattern in config.STARSHIP_DOC_URLS:
+            result = self._probe_url(pattern, number)
+            if result is not _NOT_RELEASED:
+                return result
+        return _NOT_RELEASED
+
+    def _probe_url(self, pattern: str, number: int):
+        """:meth:`_probe` for a single URL pattern."""
+        url = episode_url(pattern, number, "-4k")
         try:
             response = requests.get(url, headers=self.headers, timeout=self.timeout)
         except requests.RequestException:
             logger.exception("Failed to fetch %s from %s", self.name, url)
             return None
         if response.status_code in _NOT_RELEASED_STATUSES:
-            logger.info("%s episode %d is not online (HTTP %d)",
-                        self.name, number, response.status_code)
+            logger.info("%s episode %d is not online at %s (HTTP %d)",
+                        self.name, number, url, response.status_code)
             return _NOT_RELEASED
         try:
             response.raise_for_status()
@@ -80,7 +94,7 @@ class StarshipDocFetcher:
             "episode": number,
             "duration_seconds": playlist["duration_seconds"],
             "published_at": parse_http_date(response.headers.get("Last-Modified")),
-            "master_url": episode_url(number),
+            "master_url": episode_url(pattern, number),
             "playlist_url": url,
         }
 
