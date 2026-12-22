@@ -174,6 +174,12 @@ def parse_coords_from_text(
 _LATLON_PAIR_RE = re.compile(r"\d{4,7}[NS]\s*[,;:/\-\u2013\u2014]?\s*\d{4,7}[EW]", re.IGNORECASE)
 
 
+# A lat/lon pair broken by a line wrap: "... - 2911N" / "10435W - ...".
+_WRAPPED_PAIR_RE = re.compile(
+    r"(\d{4,7}[NS][ \t]*[,;:/\-\u2013\u2014]?)[ \t]*\r?\n\s*(?=\d{4,7}[EW])", re.IGNORECASE
+)
+
+
 _CHAIN_CONNECTORS = {"TO", "THEN", "THENCE"}
 
 
@@ -198,12 +204,15 @@ def _split_labelled_areas(chunk: str) -> list[str]:
         1018N05701W - ... - 1449N06453W
         AREA 2 OCEANIC: 1153N05711W - 1046N05503W - ...
 
-    Only the
-    coordinate lines are kept, so a trailing schedule ("DIC 20 2100 UTC") is
-    never read as decimal coordinates. A chunk without lat/lon pairs is
-    returned whole, for the decimal fallbacks of :func:`_parse_coords`.
+    A pair wrapped between its latitude and longitude, as in B6082/26 (Mexico
+    FIR), is joined first; otherwise the ``W`` of the next line's leading
+    ``10435W`` would read as a label.
+
+    Only the coordinate lines are kept, so a trailing schedule ("DIC 20 2100
+    UTC") is never read as decimal coordinates. A chunk without lat/lon pairs
+    is returned whole, for the decimal fallbacks of :func:`_parse_coords`.
     """
-    lines = chunk.splitlines()
+    lines = _WRAPPED_PAIR_RE.sub(r"\1 ", chunk).splitlines()
     if not any(_LATLON_PAIR_RE.search(line) for line in lines):
         return [chunk]
     areas: list[list[str]] = [[]]

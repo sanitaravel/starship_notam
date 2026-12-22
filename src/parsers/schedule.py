@@ -64,13 +64,20 @@ def _fmt_window(start_tok: str, end_tok: str) -> str | None:
     return f"{a} - {b}"
 
 
-def _day_label(day: int, base: datetime | None, month: int | None = None) -> str:
+def _day_label(
+    day: int,
+    base: datetime | None,
+    month: int | None = None,
+    end: datetime | None = None,
+) -> str:
     """Return a ``Месяц DD`` label for a day-of-month.
 
     When ``month`` is given (resolved from an explicit month token in the
     schedule, e.g. ``SEP``/``OCT``), it is used directly. Otherwise ``base``
     (the NOTAM start datetime) supplies the month and the day is rolled into
-    the next month when it is smaller than the base day.
+    the next month when it is smaller than the base day, unless that would put
+    it after ``end`` (the NOTAM end datetime): a schedule can still list a day
+    before the start.
     """
     if month is not None:
         return f"{_RU_MONTHS[month]} {day:02d}"
@@ -78,9 +85,9 @@ def _day_label(day: int, base: datetime | None, month: int | None = None) -> str
         return f"{day:02d}"
     month = base.month
     if day < base.day:
-        month += 1
-        if month > 12:
-            month = 1
+        year, next_month = (base.year + 1, 1) if month == 12 else (base.year, month + 1)
+        if end is None or (year, next_month, day) <= (end.year, end.month, end.day):
+            month = next_month
     return f"{_RU_MONTHS[month]} {day:02d}"
 
 
@@ -402,7 +409,7 @@ def _format_entries(
 
         if kind == "day":
             day, month = key
-            label = _day_label(day, base, month)
+            label = _day_label(day, base, month, end)
             for w in wins:
                 lines.append(f"{label}, {w}")
         elif daily and base is not None and end is not None:
