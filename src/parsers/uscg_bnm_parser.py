@@ -26,8 +26,12 @@ for launches, the outcome::
 
     1. CANCEL CGD-SE BNM 9076-26 DTG 271742Z SEP 26 2. STARSHIP FLIGHT 14, SUCCESSFUL LAUNCH. BT
 
-Only ``SPACE OPERATIONS`` bulletins are returned; the rest of the feed (aids
-to navigation, Navy exercises, dredging) is dropped. All times are UTC.
+Heartland titles a cancellation with its number only
+(``CANCELLATION/CGD-H BNM 0138-26``), whatever it cancels.
+
+Only ``SPACE OPERATIONS`` bulletins and cancellations without a category are
+returned; the rest of the feed (aids to navigation, Navy exercises, dredging)
+is dropped. All times are UTC.
 
 It performs no network, database, or filesystem operations.
 
@@ -50,6 +54,9 @@ _SPACE_OPERATIONS = "SPACE OPERATIONS"
 # "CGD-H BNM 0108-26", "CGD-SE BNM 9076-26"; before the 2025 renaming
 # "CCGD8 BNM ..." and "CCGD-SE BNM ...".
 _BNM_ID = re.compile(r"\b(C?CGD[-\w]*\s+BNM\s+\d{3,4}-\d{2})\b", re.IGNORECASE)
+
+# Heartland's cancellation title, which leaves out the region and category.
+_BARE_CANCELLATION = re.compile(r"CANCELLATION\s*/\s*C?CGD[-\w]*\s+BNM\s+\d{3,4}-\d{2}", re.IGNORECASE)
 
 _CANCELS = re.compile(r"\bCANCEL\s+(C?CGD[-\w]*\s+BNM\s+\d{3,4}-\d{2})", re.IGNORECASE)
 
@@ -159,7 +166,7 @@ def _published(value: str) -> str:
 
 def _parse_item(item: ET.Element) -> dict | None:
     title = " ".join((item.findtext("title") or "").split())
-    if _SPACE_OPERATIONS not in title.upper():
+    if _SPACE_OPERATIONS not in title.upper() and not _BARE_CANCELLATION.fullmatch(title):
         return None
     bnm = _BNM_ID.search(title)
     if not bnm:
@@ -208,6 +215,9 @@ def _parse_item(item: ET.Element) -> dict | None:
 
 def parse_uscg_bnm_feed(text: str) -> list[dict]:
     """Return the ``SPACE OPERATIONS`` bulletins of a GovDelivery RSS feed.
+
+    Cancellations whose title names no category are returned too; the caller
+    decides whether what they cancel is of interest.
 
     Returns
     -------

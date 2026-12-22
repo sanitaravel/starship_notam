@@ -33,6 +33,11 @@ _OUTCOMES = {
     "RESCHEDULED": "запуск перенесён",
     "SCRUBBED": "запуск отменён",
     "POSTPONED": "запуск отложен",
+    "LAUNCH COMPLETE": "запуск завершён",
+    "REENTRY COMPLETE": "возвращение завершено",
+    "MISSION COMPLETE": "миссия завершена",
+    "UPDATE TO FOLLOW": "будет выпущено новое оповещение",
+    "UPDATED NOTICE TO FOLLOW": "будет выпущено новое оповещение",
 }
 
 # At most this many windows are listed; a photo caption is limited to 1024
@@ -109,15 +114,27 @@ def _format_safety(item: dict) -> list[str]:
     return parts
 
 
+def _split_outcome(outcome: str) -> tuple[str, str]:
+    """``"STARSHIP FLIGHT 14, SUCCESSFUL LAUNCH"`` -> mission and known result.
+
+    Heartland writes no comma: ``STARSHIP FLIGHT 15 REENTRY COMPLETE``. The
+    result is ``""`` when it is not in ``_OUTCOMES``.
+    """
+    text = outcome.strip().upper()
+    for result in _OUTCOMES:
+        if text == result or text.endswith((f" {result}", f",{result}")):
+            return text[: -len(result)].strip(" ,"), result
+    return "", ""
+
+
 def _format_cancellation(item: dict) -> list[str]:
     parts = ["<b>⚓ Оповещение мореплавателям USCG отменено</b>"]
     details = [_number_line(item, "Отменено", _field(item, "cancels") or _field(item, "bnm_id"))]
     outcome = _field(item, "outcome")
     if outcome:
-        mission, _, result = outcome.rpartition(",")
-        result = result.strip().upper()
-        if result in _OUTCOMES:
-            subject = _mission(item) or mission.strip().title()
+        mission, result = _split_outcome(outcome)
+        if result:
+            subject = _mission(item) or mission.title()
             text = f"{subject} — {_OUTCOMES[result]}" if subject else _OUTCOMES[result]
         else:
             text = outcome

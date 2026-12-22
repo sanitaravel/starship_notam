@@ -149,6 +149,30 @@ def test_cancellation_names_the_cancelled_notice_and_outcome():
     assert notice["windows"] == []
 
 
+def test_heartland_cancellation_title_has_no_category():
+    """Heartland titles a cancellation with its number only (BNM 0138-26)."""
+    item = _item(
+        "CANCELLATION/CGD-H BNM 0138-26",
+        "<p>1. CANCEL CGD-H BNM 0138-26 DTG 121932Z NOV 26<br />"
+        "2. STARSHIP FLIGHT 15 REENTRY COMPLETE.</p><p><br />BT</p>",
+    )
+    [notice] = parse_uscg_bnm_feed(_feed(item))
+
+    assert notice["notice_key"] == "CANCELLATION CGD-H BNM 0138-26"
+    assert notice["region"] == ""
+    assert notice["starship"] is True
+    assert notice["cancels"] == "CGD-H BNM 0138-26"
+    assert notice["outcome"] == "STARSHIP FLIGHT 15 REENTRY COMPLETE"
+
+
+def test_cancellation_of_another_category_is_dropped():
+    item = _item(
+        "CANCELLATION/GULF OF AMERICA/LIVE FIRE EXERCISE/CGD-H BNM 0120-26",
+        "1. CANCEL CGD-H BNM 0120-26 DTG 121932Z NOV 26 BT",
+    )
+    assert parse_uscg_bnm_feed(_feed(item)) == []
+
+
 def test_only_space_operations_are_returned_and_flagged():
     notices = parse_uscg_bnm_feed(_feed(HEARTLAND, NAVY, FALCON))
 
