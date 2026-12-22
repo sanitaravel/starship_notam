@@ -17,6 +17,7 @@ import html
 import json
 import re
 
+import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
 
 from src.bot import formatting
@@ -256,3 +257,35 @@ def test_formatter_omits_blockquote_and_link_when_absent():
 
     assert "<blockquote expandable>" not in out
     assert "<a href=" not in out
+
+
+@pytest.mark.parametrize(
+    "dates, expected",
+    [
+        (
+            {"Operation Start Date": "12/10/2026", "Operation End Date": "06/10/2027"},
+            "<b>Запрошенный период работы:</b> 10.12.2026 – 10.06.2027",
+        ),
+        ({"Operation Start Date": "12/10/2026"}, "<b>Запрошенный период работы:</b> с 10.12.2026"),
+        ({"Operation End Date": "06/10/2027"}, "<b>Запрошенный период работы:</b> до 10.06.2027"),
+        ({}, None),
+    ],
+)
+def test_formatter_shows_requested_operation_period(dates, expected):
+    """The period from the application's detail page is shown, not the receipt date."""
+    out = formatting.format_fcc_els_application(
+        {
+            "applicant_name": "SpaceX",
+            "file_number": "2424-EX-ST-2026",
+            "status": "Granted",
+            "receipt_date": "11/23/2026",
+            "status_date": "12/16/2026",
+            "detail_json": dates,
+        }
+    )
+
+    if expected is None:
+        assert "период работы" not in out
+    else:
+        assert expected in out.split("\n\n")
+    assert "23.11.2026" not in out

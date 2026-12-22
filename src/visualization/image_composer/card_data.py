@@ -135,7 +135,13 @@ def bnm_card_data(notice: dict) -> dict:
     high-risk and hazard areas separately.
     """
     flight = str(notice.get("flight") or "").strip()
-    if flight:
+    reentry = any(
+        "REENTRY" in str(area.get("label") or "").upper()
+        for area in notice.get("areas") or []
+    )
+    if flight and reentry:
+        details = f"ОПАСНАЯ ЗОНА ДЛЯ СУДОВ ПРИ ВОЗВРАЩЕНИИ SPACEX STARSHIP FLT-{flight}"
+    elif flight:
         details = f"ОПАСНЫЕ ЗОНЫ ДЛЯ СУДОВ ПРИ ЗАПУСКЕ SPACEX STARSHIP FLT-{flight}"
     else:
         details = f"ОПАСНЫЕ ЗОНЫ ДЛЯ СУДОВ: {notice.get('mission') or 'КОСМИЧЕСКИЙ ЗАПУСК'}"

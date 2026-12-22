@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 
 import prefill_uscg_bnm
@@ -89,6 +91,21 @@ def test_format_cancellation_translates_outcome():
     assert "Окна" not in text
 
 
+@pytest.mark.parametrize(
+    "outcome, flight, expected",
+    [
+        ("STARSHIP FLIGHT 15 REENTRY COMPLETE", "15", "Starship Flight 15 — возвращение завершено"),
+        ("STARSHIP LAUNCH COMPLETE", "", "Starship — запуск завершён"),
+        ("STARSHIP FLIGHT 14 MISSION COMPLETE", "14", "Starship Flight 14 — миссия завершена"),
+        ("UPDATED NOTICE TO FOLLOW", "", "будет выпущено новое оповещение"),
+    ],
+)
+def test_format_heartland_cancellation_outcomes(outcome, flight, expected):
+    text = format_uscg_bnm_notice(_cancellation(outcome=outcome, flight=flight, mission=""))
+
+    assert f"<b>Итог:</b> {expected}\n" in text
+
+
 def test_format_cancellation_keeps_unknown_outcome():
     text = format_uscg_bnm_notice(
         _cancellation(outcome="STARSHIP FLIGHT 14, <MISSION COMPLETE>")
@@ -111,6 +128,17 @@ def test_card_data_keeps_areas_as_separate_polygons():
     assert card["windows"] == ["Сентябрь 28, 12:15 - 14:14", "Сентябрь 30, 23:15 - 01:22"]
 
 
+def test_reentry_notice_is_described_as_a_reentry():
+    notice = _safety(
+        areas=[{"label": "REENTRY HAZARD AREA", "coords": [[25.9, -97.2], [26.2, -96.4], [26.8, -97.5]]}]
+    )
+
+    assert bnm_card_data(notice)["details"] == (
+        "ОПАСНАЯ ЗОНА ДЛЯ СУДОВ ПРИ ВОЗВРАЩЕНИИ SPACEX STARSHIP FLT-14"
+    )
+    assert "<b>Зоны:</b> A — зона возвращения корабля" in format_uscg_bnm_notice(notice)
+
+
 # --- posting ------------------------------------------------------------------
 
 
@@ -118,6 +146,8 @@ def test_card_data_keeps_areas_as_separate_polygons():
 def bnm_env(initialized_db, monkeypatch, tmp_path):
     monkeypatch.setattr(config, "DB_PATH", initialized_db)
     monkeypatch.setattr(posting, "_SEND_PAUSE_SECONDS", 0)
+    # The sample cancellations are a few days old at most.
+    monkeypatch.setattr(uscg_bnm, "_utc_now", lambda: datetime(2026, 10, 3, tzinfo=timezone.utc))
     sent = []
 
     async def fake_send_message(chat_id, text):
@@ -188,6 +218,22 @@ async def test_bare_cancellation_is_kept_only_for_a_stored_notice(bnm_env):
 
     assert len(sent) == 2
     assert "<b>Отменено:</b> CGD-H BNM 0108-26" in sent[1][1]
+
+
+async def test_old_cancellation_is_recorded_without_a_post(bnm_env):
+    sent, _, set_feeds = bnm_env
+    set_feeds([
+        _cancellation("CGD-H BNM 0110-26", published="2026-10-02T00:00:00Z"),
+        _cancellation("CGD-H BNM 0076-26", published="2026-09-20T00:00:00Z"),
+    ])
+
+    await uscg_bnm.process_uscg_bnm_notices(["chat"])
+
+    assert len(sent) == 1
+    assert "CGD-H BNM 0110-26" in sent[0][1]
+    old = "CANCELLATION CGD-H BNM 0076-26"
+    assert uscg_bnm_notices.known([old], config.DB_PATH) == {old}
+    assert uscg_bnm_notices.needing_post(config.DB_PATH) == []
 
 
 async def test_render_failure_falls_back_to_text(bnm_env, monkeypatch):

@@ -104,6 +104,40 @@ def test_southeast_from_to_syntax_with_three_digit_latitude():
     assert notice["cancel_at"] == ""
 
 
+# BNM 0149-26: one unlettered area under a singular heading; vertices trimmed.
+REENTRY = _item(
+    "SAFETY/TX - GULF OF AMERICA /SPACE OPERATIONS/CGD-H BNM 0149-26",
+    "<p>1. SPACE VEHICLE REENTRY OPERATIONS, WHICH MAY BE HAZARDOUS TO SURFACE VESSELS, "
+    "WILL BE CONDUCTED WITHIN PORTIONS OF THE FOLLOWING REENTRY HAZARD AREA FOR STARSHIP "
+    "FLIGHT 16:<br />25-56-00N 097-09-00W,<br />26-10-00N 096-22-00W,<br />"
+    "26-46-00N 097-28-00W AND<br />25-58-00N 097-12-00W.<br />"
+    "2. STARSHIP REENTRY WILL TAKE PLACE APPROXIMATELY 22.5 HOURS AFTER THE INITIAL "
+    "STARSHIP FLIGHT 16 LAUNCH. PRIMARY AND BACKUP REENTRY HAZARD PERIODS INCLUDE:<br />"
+    "21/1923Z DEC 26 TO 21/2229Z DEC 26 <br />"
+    "3. THE PRIMARY LANDING SITE IS 25-59-49.1N 097-09-29.2W, AT THE STARBASE TOWER.<br />"
+    "CANCEL AT//082329Z JAN 27//</p><p>BT</p>",
+)
+
+
+def test_reentry_notice_with_one_unlettered_area():
+    [notice] = parse_uscg_bnm_feed(_feed(REENTRY))
+
+    assert notice["mission"] == "STARSHIP FLIGHT 16"
+    # The landing site in paragraph 3 is not a vertex.
+    assert notice["areas"] == [
+        {
+            "label": "REENTRY HAZARD AREA",
+            "coords": [
+                [25.933333, -97.15],
+                [26.166667, -96.366667],
+                [26.766667, -97.466667],
+                [25.966667, -97.2],
+            ],
+        }
+    ]
+    assert notice["windows"] == [["2026-12-21T19:23:00Z", "2026-12-21T22:29:00Z"]]
+
+
 def test_cancellation_names_the_cancelled_notice_and_outcome():
     [notice] = parse_uscg_bnm_feed(_feed(CANCELLATION))
 
@@ -113,6 +147,30 @@ def test_cancellation_names_the_cancelled_notice_and_outcome():
     assert notice["flight"] == "13"
     assert notice["areas"] == []
     assert notice["windows"] == []
+
+
+def test_heartland_cancellation_title_has_no_category():
+    """Heartland titles a cancellation with its number only (BNM 0138-26)."""
+    item = _item(
+        "CANCELLATION/CGD-H BNM 0138-26",
+        "<p>1. CANCEL CGD-H BNM 0138-26 DTG 121932Z NOV 26<br />"
+        "2. STARSHIP FLIGHT 15 REENTRY COMPLETE.</p><p><br />BT</p>",
+    )
+    [notice] = parse_uscg_bnm_feed(_feed(item))
+
+    assert notice["notice_key"] == "CANCELLATION CGD-H BNM 0138-26"
+    assert notice["region"] == ""
+    assert notice["starship"] is True
+    assert notice["cancels"] == "CGD-H BNM 0138-26"
+    assert notice["outcome"] == "STARSHIP FLIGHT 15 REENTRY COMPLETE"
+
+
+def test_cancellation_of_another_category_is_dropped():
+    item = _item(
+        "CANCELLATION/GULF OF AMERICA/LIVE FIRE EXERCISE/CGD-H BNM 0120-26",
+        "1. CANCEL CGD-H BNM 0120-26 DTG 121932Z NOV 26 BT",
+    )
+    assert parse_uscg_bnm_feed(_feed(item)) == []
 
 
 def test_only_space_operations_are_returned_and_flagged():

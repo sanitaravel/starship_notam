@@ -165,3 +165,27 @@ def test_day_month_to_range_crosses_month_and_year():
         "Январь 01, 21:08 - 23:30",
         "Январь 02, 21:08 - 23:30",
     ]
+
+
+def test_day_before_start_is_not_rolled_past_the_end():
+    """A schedule may still list a day before B); it must not become January 21."""
+    lines = parse_notam_windows(
+        "21 22 23 JAN 05 1919-2229",
+        datetime(2026, 12, 22, 19, 19),
+        datetime(2027, 1, 8, 22, 29),
+    )
+    assert lines == [
+        "Декабрь 21, 19:19 - 22:29",
+        "Декабрь 22, 19:19 - 22:29",
+        "Декабрь 23, 19:19 - 22:29",
+        "Январь 05, 19:19 - 22:29",
+    ]
+
+
+def test_day_before_start_day_rolls_into_next_month_within_the_period():
+    lines = parse_notam_windows(
+        "30 1919-2229, 02 1919-2229",
+        datetime(2026, 12, 30, 19, 19),
+        datetime(2027, 1, 2, 22, 29),
+    )
+    assert lines == ["Декабрь 30, 19:19 - 22:29", "Январь 02, 19:19 - 22:29"]

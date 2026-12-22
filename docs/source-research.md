@@ -232,8 +232,18 @@ Southeast uses a different vertex syntax:
 (one combined area, closed by `TO BEGINNING`), with windows under
 `2. HAZARD PERIODS FOR PRIMARY LAUNCH DAY AND BACKUP LAUNCH DAYS`.
 
+Reentry (Heartland, BNM 0138-26 and 0149-26) uses a singular heading and one
+area without a letter; paragraph 3 gives the landing site, which is not part
+of the area:
+`... THE FOLLOWING REENTRY HAZARD AREA FOR STARSHIP FLIGHT 16: 25-56-00N 097-09-00W, ... AND 25-58-00N 097-12-00W.`
+
 Cancellation:
 `1. CANCEL CGD-SE BNM 9076-26 DTG 271742Z SEP 26 2. STARSHIP FLIGHT 14, SUCCESSFUL LAUNCH. BT`
+
+Heartland titles every cancellation `CANCELLATION/CGD-H BNM 0138-26`, with no
+region or `SPACE OPERATIONS`, so only the body or the stored safety notice
+tells a Starship one apart: `2. STARSHIP FLIGHT 15 REENTRY COMPLETE. BT`. The
+bot records cancellations older than 7 days without posting them.
 
 Fields to extract:
 
