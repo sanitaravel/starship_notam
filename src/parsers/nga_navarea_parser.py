@@ -48,6 +48,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from src.core.logging import logger
+from src.parsers.day_list import parse_days
 
 _MONTHS = {
     m: i
@@ -86,10 +87,6 @@ _ABSOLUTE = re.compile(
 _DAILY = re.compile(
     r"\b(\d{4})Z\s+TO\s+(\d{4})Z\s+DAILY\s+(.+?)(?=\b\d{4,6}Z\s+TO\b|\bIN\s+AREA|$)"
 )
-# "20 DEC THRU 05 JAN 27": a run across a month end.
-_SPAN = re.compile(rf"\b(\d{{1,2}})\s+{_MON}\s+(?:THRU|TO)\s+(\d{{1,2}})\s+{_MON}(?:\s+(\d{{2}}))?")
-# "15 THRU 17 DEC", "20 DEC", "04 THRU 07 JAN 27".
-_DAYS = re.compile(rf"\b(\d{{1,2}})(?:\s+(?:THRU|TO)\s+(\d{{1,2}}))?\s+{_MON}(?:\s+(\d{{2}}))?")
 
 
 def _degrees(deg: str, minutes: str, hemisphere: str) -> float:
@@ -128,29 +125,6 @@ def _at(year: int, month: str, day: str, hhmm: str) -> datetime | None:
         return None
 
 
-def _days(dates: str, issued: datetime) -> list[datetime]:
-    """Every day named in a ``DAILY`` clause, as midnight UTC."""
-    days: list[datetime] = []
-    rest = dates
-    for m in _SPAN.finditer(dates):
-        first, month1, last, month2, yy = m.groups()
-        start = _at(_year(month1, None, issued), month1, first, "0000")
-        stop = _at(_year(month2, yy, issued), month2, last, "0000")
-        while start and stop and start <= stop:
-            days.append(start)
-            start += timedelta(days=1)
-        rest = rest.replace(m.group(0), " ")
-    for m in _DAYS.finditer(rest):
-        first, last, month, yy = m.groups()
-        year = _year(month, yy, issued)
-        start = _at(year, month, first, "0000")
-        stop = _at(year, month, last or first, "0000")
-        while start and stop and start <= stop:
-            days.append(start)
-            start += timedelta(days=1)
-    return days
-
-
 def _windows(flat: str, issued: datetime | None) -> list[list[str]]:
     """The warning's time windows, ``[[start, end], ...]`` ISO UTC, in time order.
 
@@ -172,7 +146,7 @@ def _windows(flat: str, issued: datetime | None) -> list[list[str]]:
             found.add((start, end))
     for m in _DAILY.finditer(flat):
         t1, t2, dates = m.groups()
-        for day in _days(dates, issued):
+        for day in parse_days(dates, issued):
             start = day + timedelta(hours=int(t1[:2]), minutes=int(t1[2:]))
             end = day + timedelta(hours=int(t2[:2]), minutes=int(t2[2:]))
             if end <= start:

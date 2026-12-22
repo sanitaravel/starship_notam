@@ -446,3 +446,16 @@ async def test_updates_are_read_only_with_an_allowlist(
     await asyncio.wait_for(loop.main_loop(), timeout=5)
 
     assert events == (["started", "stopped"] if watched else [])
+
+
+async def test_failing_step_does_not_stop_the_later_ones(monkeypatch):
+    def fail(name):
+        if name == "process_faa_activities":
+            raise RuntimeError("database is locked")
+
+    ran, heartbeats = stub_steps(monkeypatch, on_run=fail)
+
+    await loop.generate_and_send()
+
+    assert set(ran) == set(STEP_NAMES)
+    assert len(heartbeats) == len(STEP_NAMES)

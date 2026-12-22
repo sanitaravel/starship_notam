@@ -130,12 +130,10 @@ async def generate_and_send(scheduler: StepScheduler | None = None) -> None:
 
     Without a *scheduler* every source runs. With one, a source runs only when
     ``scheduler.due`` says so for its interval in
-    ``config.SOURCE_INTERVAL_MINUTES``; it is marked as run when it starts, so
+    ``config.SOURCE_INTERVAL_MINUTES``; it is marked when it starts, so
     a stop request before it starts leaves it due for the next cycle.
 
-    Each step is independently wrapped in try/except (inside the step
-    functions), so a failure in one step does not prevent the others from
-    running. All content is delivered to every configured destination (see
+    A step that raises is logged, and the steps after it still run. All content is delivered to every configured destination (see
     :func:`destinations`); an item counts as posted once all of them got it
     (see ``posting``).
     After a stop request the cycle ends early, between items (see
@@ -164,7 +162,10 @@ async def generate_and_send(scheduler: StepScheduler | None = None) -> None:
             if shutdown.stopping():
                 logger.info("Stop requested; skipping the rest of this cycle")
                 return
-            await step()
+            try:
+                await step()
+            except Exception:
+                logger.exception(f"A step of {name} failed")
             # After every step, not just every cycle: the first cycle on a
             # new database posts everything and can run longer than a deploy
             # waits for the bot to turn healthy.

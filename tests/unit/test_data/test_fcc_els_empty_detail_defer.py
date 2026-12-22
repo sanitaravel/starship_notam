@@ -230,3 +230,26 @@ def test_empty_detail_message_omits_purpose_and_explanation(
 
     assert "Цель эксплуатации" not in rendered
     assert "Обоснование" not in rendered
+
+
+def test_detail_page_that_is_briefly_empty_is_not_a_change(initialized_db):
+    number = "1514-EX-ST-2026"
+    fcc_els_applications.save(_populated_app(number), initialized_db)
+    fcc_els_applications.mark_posted(number, "1", initialized_db)
+
+    fcc_els_applications.save(_empty_app(number), initialized_db)
+    fcc_els_applications.save(_populated_app(number), initialized_db)
+
+    assert fcc_els_applications.needing_post(initialized_db) == []
+
+
+def test_status_change_with_an_empty_detail_page_is_posted_with_the_old_detail(initialized_db):
+    number = "1514-EX-ST-2026"
+    fcc_els_applications.save(_populated_app(number), initialized_db)
+    fcc_els_applications.mark_posted(number, "1", initialized_db)
+
+    fcc_els_applications.save({**_empty_app(number), "status": "Changed"}, initialized_db)
+
+    (row,) = fcc_els_applications.needing_post(initialized_db)
+    assert row["status"] == "Changed"
+    assert "Обоснование" in format_fcc_els_application(row)

@@ -2,9 +2,10 @@
 
 Stores rows of the ``starbase_beach`` and ``starbase_road`` tables through
 :class:`~src.data.repository.PostedItemRepository`. Alerts are
-keyed by a hash of their window (and route, for roads). These tables call the
+keyed by a hash of their window (and route, for roads), or of the date as
+published when it could not be parsed. These tables call the
 posted flag ``processed`` / ``processed_at`` and keep no message ID; an
-updated closure is not posted again.
+updated closure is not posted again, but revoking one makes a new alert.
 
 This module imports only from ``src.data`` and ``src.core``.
 """
@@ -16,15 +17,26 @@ from typing import Dict
 from src.data.repository import PostedItemRepository
 
 
-def make_beach_key(start_utc, end_utc) -> str:
-    """Return a stable SHA-256 key for a beach alert based on its window."""
-    base = f"beach|{start_utc}|{end_utc}"
+def _window(start_utc, end_utc, raw_date) -> str:
+    """The window part of a key; *raw_date* only tells unreadable dates apart."""
+    window = f"{start_utc}|{end_utc}"
+    return window if start_utc and end_utc or not raw_date else f"{window}|{raw_date}"
+
+
+def make_beach_key(start_utc, end_utc, raw_date=None, revoked=()) -> str:
+    """Return a stable SHA-256 key for a beach alert based on its window.
+
+    *revoked* holds the published dates of the periods that were revoked.
+    """
+    base = "|".join([f"beach|{_window(start_utc, end_utc, raw_date)}", *(
+        f"revoked|{date}" for date in revoked
+    )])
     return hashlib.sha256(base.encode("utf-8")).hexdigest()
 
 
-def make_road_key(origin, destination, start_utc, end_utc) -> str:
+def make_road_key(origin, destination, start_utc, end_utc, raw_date=None) -> str:
     """Return a stable SHA-256 key for a road alert based on route and window."""
-    base = f"road|{origin}|{destination}|{start_utc}|{end_utc}"
+    base = f"road|{origin}|{destination}|{_window(start_utc, end_utc, raw_date)}"
     return hashlib.sha256(base.encode("utf-8")).hexdigest()
 
 
@@ -50,13 +62,21 @@ class BeachAlertRepository(_StarbaseAlertRepository):
             "periods_json": json.dumps(alert.get("periods") or [], ensure_ascii=False),
         }
         # The whole parsed alert is hashed (kept as-is: see repository.py).
-        return make_beach_key(alert.get("start_utc"), alert.get("end_utc")), fields, alert
+        key = make_beach_key(
+            alert.get("start_utc"),
+            alert.get("end_utc"),
+            alert.get("raw_date"),
+            [p.get("raw_date") for p in alert.get("periods") or [] if p.get("revoked")],
+        )
+        return key, fields, alert
 
 
 class RoadAlertRepository(_StarbaseAlertRepository):
     table = "starbase_road"
     label = "Road alert"
-    columns = ("alert_key", "origin", "destination", "description", "start_utc", "end_utc")
+    columns = (
+        "alert_key", "origin", "destination", "description", "start_utc", "end_utc", "raw_date",
+    )
 
     def prepare(self, alert: Dict):
         key = make_road_key(
@@ -64,6 +84,7 @@ class RoadAlertRepository(_StarbaseAlertRepository):
             alert.get("destination"),
             alert.get("start_utc"),
             alert.get("end_utc"),
+            alert.get("raw_date"),
         )
         fields = {
             "origin": alert.get("origin"),

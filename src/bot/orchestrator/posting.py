@@ -16,7 +16,7 @@ from src.bot.orchestrator import shutdown
 from src.bot.transport import send_message, send_photo
 from src.core import config
 from src.core.logging import logger
-from src.data import telegram_deliveries
+from src.data import telegram_chats, telegram_deliveries
 
 
 # Pause after each Telegram send to stay clear of rate limits.
@@ -24,6 +24,15 @@ _SEND_PAUSE_SECONDS = 5
 
 # How long an item some destinations already got is retried for the others.
 _RETRY_WINDOW = timedelta(hours=6)
+
+
+def _current_id(chat) -> str:
+    """The id a destination is recorded under.
+
+    A group can be upgraded to a supergroup, with a new id, while a cycle is
+    still using the old one.
+    """
+    return telegram_chats.migrated_to(str(chat), config.DB_PATH) or str(chat)
 
 
 class Delivery:
@@ -44,7 +53,10 @@ class Delivery:
 
     def missing(self, chat_list: list) -> list:
         """Return the destinations that did not get the item yet."""
-        return [chat for chat in chat_list if str(chat) not in self.sent]
+        return [
+            chat for chat in chat_list
+            if str(chat) not in self.sent and _current_id(chat) not in self.sent
+        ]
 
     @property
     def message_ids(self) -> str:
@@ -94,12 +106,15 @@ class Delivery:
 
     def _record(self, chat, message_id) -> None:
         sent_at = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
-        self.sent[str(chat)] = {"message_id": str(message_id), "sent_at": sent_at}
+        row = {"message_id": str(message_id), "sent_at": sent_at}
         try:
+            destination = _current_id(chat)
+            self.sent[destination] = row
             telegram_deliveries.record(
-                self.source, self.key, self.version, str(chat), message_id, config.DB_PATH
+                self.source, self.key, self.version, destination, message_id, config.DB_PATH
             )
         except Exception:
+            self.sent.setdefault(str(chat), row)
             logger.exception(f"Failed to record {self.source} {self.key} as sent to {chat}")
 
     def _retry_window_over(self) -> bool:

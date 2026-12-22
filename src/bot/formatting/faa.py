@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import html
+import re
 from datetime import datetime
 from urllib.parse import urljoin
 
-from src.bot.formatting._common import TAG_COMMON, coerce_json, hashtag_line
+from src.bot.formatting._common import TAG_COMMON, coerce_json, hashtag_line, labelled
 
 
 _TAGS_FAA_ACTIVITY = (TAG_COMMON, "#FAA", "#Запуск")
@@ -40,36 +41,48 @@ _FAA_LICENSE_FIELD_LABELS: list[tuple[str, str]] = [
 ]
 
 
+# "06/24/26 0248Z-0531Z"
+_FAA_WINDOW = re.compile(r"(\d{1,2}/\d{1,2}/\d{2})\s+(\d{2})(\d{2})Z?\s*-\s*(\d{2})(\d{2})Z?")
+
+
+def _faa_window_lines(value: str | None) -> list[str]:
+    """The windows of one advisory line as HTML, one per line.
+
+    A window in another form ("TBD") is shown as published; "NONE" is no window.
+    """
+    lines = []
+    for window in re.split(r"[;,]", value or ""):
+        window = window.strip()
+        if not window or window.upper() in ("NONE", "N/A"):
+            continue
+        match = _FAA_WINDOW.fullmatch(window)
+        try:
+            day = datetime.strptime(match.group(1), "%m/%d/%y") if match else None
+        except ValueError:
+            day = None
+        if day is None:
+            lines.append(html.escape(window))
+        else:
+            _, h1, m1, h2, m2 = match.groups()
+            lines.append(f"{day:%d.%m.%Y} {h1}:{m1}–{h2}:{m2} UTC")
+    return lines
+
+
 def format_faa_activity(activity: dict) -> str:
     """Format an FAA planned activity dict into an HTML message string."""
-
-    def convert_faa_time(s: str):
-        # "06/24/26 0248Z-0531Z"
-        date_part, times = s.split()
-        start, end = times.split("-")
-
-        dt = datetime.strptime(date_part, "%m/%d/%y")
-
-        start_fmt = f"{start[:2]}:{start[2:]}"[:-1]  # remove trailing Z
-        end_fmt = f"{end[:2]}:{end[2:]}"[:-1]  # remove trailing Z
-
-        return f"{dt.strftime('%d.%m.%Y')} {start_fmt}–{end_fmt} UTC"
-
     mission = activity.get("mission", "Unknown mission")
-    primary = activity.get("primary_window", "")
-    backup = activity.get("backup_window", "")
+    primary = _faa_window_lines(activity.get("primary_window"))
+    backup = _faa_window_lines(activity.get("backup_window"))
 
     parts = []
     parts.append("<b>FAA Planned Activity</b>")
     parts.append(f"<b>Миссия:</b> {html.escape(mission)}")
 
     if primary:
-        parts.append(
-            f"<b>Основное окно:</b> {html.escape(convert_faa_time(primary))}")
+        parts.append(labelled("Основное окно", primary))
 
     if backup:
-        parts.append(
-            f"<b>Запасное окно:</b> {html.escape(convert_faa_time(backup))}")
+        parts.append(labelled("Запасное окно", backup))
 
     parts.append(hashtag_line(*_TAGS_FAA_ACTIVITY))
 

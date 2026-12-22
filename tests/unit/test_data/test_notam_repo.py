@@ -128,3 +128,36 @@ def test_save_notam_raises_on_db_failure_no_partial_commit(tmp_path, monkeypatch
 
     # No database file/artifact was created at the bad location.
     assert not os.path.exists(bad_db)
+
+
+def test_same_number_from_two_countries_is_two_notams(initialized_db, sample_parsed_notam):
+    havana = {**sample_parsed_notam, "A": "MUFH"}
+    piarco = {**sample_parsed_notam, "A": "TTZP"}
+
+    for notams in ([havana, piarco], [piarco, havana], [havana, piarco]):
+        for parsed in notams:
+            save_notam("A0001_26", parsed, initialized_db)
+        pending = get_notams_needing_images(initialized_db)
+        for name, _ in pending:
+            mark_image_generated(name, initialized_db)
+        if notams[0] is havana and len(pending) == 2:
+            assert [(n, p["A"]) for n, p in pending] == [
+                ("A0001_26", "MUFH"), ("A0001_26@TTZP", "TTZP"),
+            ]
+        else:
+            assert pending == []
+
+    assert len(load_all_notams(initialized_db)) == 2
+
+
+def test_carf_message_parsed_differently_is_updated_but_not_posted_again(initialized_db):
+    message = "!CARF 12/423 ZLA STLK 31-3 SFC-UNL"
+    save_notam("12_423", {"E": message, "Q": {"upper": "3 FT"}}, initialized_db)
+    mark_image_generated("12_423", initialized_db)
+
+    save_notam("12_423", {"E": message, "Q": {"upper": "UNL"}}, initialized_db)
+    assert get_notams_needing_images(initialized_db) == []
+    assert load_all_notams(initialized_db)[0][1]["Q"]["upper"] == "UNL"
+
+    save_notam("12_423", {"E": message + " AMENDED", "Q": {"upper": "UNL"}}, initialized_db)
+    assert len(get_notams_needing_images(initialized_db)) == 1

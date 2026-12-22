@@ -9,6 +9,7 @@ This module imports only from ``src.data.connection``,
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -52,13 +53,43 @@ def _row_to_parsed(row) -> Dict:
     return parsed
 
 
+def _own_name(cur, name: str, location: Optional[str]) -> str:
+    """The name to store a NOTAM of *location* under.
+
+    Numbers are only unique per issuing country: Havana and Piarco both issue
+    an A0001/26. The first one stored keeps the plain name, one for another
+    location (field A) gets it appended: ``A0001_26@TTZP``.
+    """
+    if not location:
+        return name
+    cur.execute('SELECT "A" AS location FROM notams WHERE name = ?', (name,))
+    row = cur.fetchone()
+    if row is None or not row["location"] or row["location"] == location:
+        return name
+    # Names are used as file names too.
+    return f"{name}@{re.sub(r'[^A-Za-z0-9]+', '-', location)[:40]}"
+
+
+def _same_message(cur, name: str, e_field: Optional[str]) -> bool:
+    """Whether the row *name* holds this very CARF message.
+
+    CARF messages (``!CARF 12/423 ...``) are stored whole in field E. When it
+    is the same, other differences come from a change of the parser.
+    """
+    if not (e_field or "").startswith("!"):
+        return False
+    cur.execute('SELECT "E" AS message FROM notams WHERE name = ?', (name,))
+    row = cur.fetchone()
+    return row is not None and row["message"] == e_field
+
+
 def save_notam(name: str, parsed: Dict, db_path: Optional[str] = None) -> None:
-    """Insert or update a NOTAM by *name*.
+    """Insert or update a NOTAM by *name* and location (see :func:`_own_name`).
 
     Stores structured fields extracted from the parsed dictionary and maintains
     ``created_at`` / ``updated_at`` timestamps.  Uses a SHA-256 hash of the
     JSON-serialised payload to detect changes; resets ``image_generated`` when
-    the content has changed.
+    the content has changed (see :func:`_same_message` for the exception).
     """
     parsed_dict = parsed if isinstance(parsed, dict) else {}
     q = parsed_dict.get("Q")
@@ -76,6 +107,10 @@ def save_notam(name: str, parsed: Dict, db_path: Optional[str] = None) -> None:
         parsed_hash = None
 
     with transaction(get_connection(db_path)) as cur:
+        name = _own_name(cur, name, fields["A"])
+        reset = {"image_generated": 0, "image_generated_at": None}
+        if _same_message(cur, name, fields["E"]):
+            reset = None
         result = upsert(
             cur,
             "notams",
@@ -83,7 +118,7 @@ def save_notam(name: str, parsed: Dict, db_path: Optional[str] = None) -> None:
             name,
             fields,
             parsed_hash,
-            reset={"image_generated": 0, "image_generated_at": None},
+            reset=reset,
             hash_col="parsed_hash",
         )
     logger.info("NOTAM %s: %s", name, result)

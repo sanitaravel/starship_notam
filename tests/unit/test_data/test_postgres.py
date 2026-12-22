@@ -24,8 +24,10 @@ from src.data import (
     load_all_notams,
     mark_image_generated,
     save_notam,
+    starship_documentaries,
     telegram_chats,
     telegram_deliveries,
+    uscg_lnm_notices,
 )
 from src.data.connection import is_postgres
 from src.data.schema import _ADDED_COLUMNS
@@ -199,3 +201,25 @@ def test_telegram_chat_round_trip(pg):
     assert list(telegram_deliveries.sent("FCC", "F1", "v1", pg)) == ["-1001234567890"]
     telegram_deliveries.clear("FCC", "F1", pg)
     assert telegram_deliveries.sent("FCC", "F1", "v1", pg) == {}
+
+
+def test_equal_notam_numbers_of_two_locations(pg):
+    for _ in range(2):
+        for location in ("MUFH", "TTZP"):
+            save_notam("A0001_26", {"A": location, "E": "X"}, pg)
+
+    assert [n for n, _ in load_all_notams(pg)] == ["A0001_26", "A0001_26@TTZP"]
+
+
+def test_queries_for_incomplete_fetches(pg):
+    app = {"file_number": "F1", "detail": {"a": "b"}}
+    fcc_els_applications.save(app, pg)
+    assert fcc_els_applications.save({**app, "detail": {}}, pg) == "unchanged"
+
+    uscg_lnm_notices.save({"notice_key": "LNM 1", "msi_uids": ["1", "2"]}, pg)
+    uscg_lnm_notices.replace("LNM 1", {"notice_key": "LNM 0", "msi_uids": ["0", "1", "2"]}, pg)
+    (row,) = uscg_lnm_notices.stored(pg)
+    assert (row["notice_key"], row["msi_uids"]) == ("LNM 0", ["0", "1", "2"])
+
+    starship_documentaries.save({"episode_id": "StarshipDoc_Ep003", "episode": 3}, pg)
+    assert starship_documentaries.missing_episodes(pg) == [1, 2]

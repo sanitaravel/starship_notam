@@ -31,9 +31,16 @@ NUMERIC_DATE_RANGE_RE = re.compile(
 )
 
 
+# "Order No. 2026-30 - 12/23/26 from ...": the order a revocation refers to.
+ORDER_PREFIX_RE = re.compile(r"^Order\s+No\.?\s*[\w-]+\s+[-–]\s+", re.IGNORECASE)
+
+# Labels of a period that is no longer closed, e.g. "Revocation of Closure".
+REVOKED_LABEL_RE = re.compile(r"\b(?:revo(?:cation|ked)|cancel\w*|rescind\w*)\b", re.IGNORECASE)
+
+
 def _normalize_date_text(date_str: str) -> str:
-    """Remove timezone suffixes and collapse whitespace."""
-    cleaned = TZ_SUFFIX_RE.sub("", date_str)
+    """Remove the order number and timezone suffixes and collapse whitespace."""
+    cleaned = TZ_SUFFIX_RE.sub("", ORDER_PREFIX_RE.sub("", date_str.strip()))
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned.strip()
 
@@ -52,15 +59,32 @@ def _normalize_year(value, default):
     return year
 
 
-def parse_datetime_range(date_str: str, year: int | None = None) -> tuple[datetime, datetime]:
+def _nearest_year(month_day: str, fmt: str, now: datetime) -> int:
+    """The year that puts a date published without one closest to *now*.
+
+    Around New Year the page shows dates of both years: in December a January
+    date is in the next year, on January 1 a December 31 one in the last.
+    """
+    distances = {}
+    for year in (now.year, now.year + 1, now.year - 1):
+        try:
+            day = datetime.strptime(f"{month_day} {year}", f"{fmt} %Y").replace(tzinfo=CENTRAL)
+        except ValueError:  # February 29
+            continue
+        distances[year] = abs(day - now)
+    return min(distances, key=distances.get) if distances else now.year
+
+
+def parse_datetime_range(
+    date_str: str, year: int | None = None, now: datetime | None = None
+) -> tuple[datetime, datetime]:
     """Parse a date range string into a (start_utc, end_utc) tuple.
 
-    Interprets times as US Central and converts to UTC.
+    Interprets times as US Central and converts to UTC. A start without a year
+    is in *year* or, by default, in the year closest to *now*; an end without
+    a year follows the start.
     Raises ValueError if the format is not recognized.
     """
-    if not year:
-        year = datetime.now().year
-
     normalized = _normalize_date_text(date_str)
 
     match = DATE_RANGE_RE.match(normalized)
@@ -75,6 +99,12 @@ def parse_datetime_range(date_str: str, year: int | None = None) -> tuple[dateti
 
     parts = match.groupdict()
 
+    if not year and not parts.get("start_year"):
+        year = _nearest_year(
+            f"{parts['start_month']} {parts['start_day']}",
+            f"{month_fmt} %d",
+            now or datetime.now(UTC),
+        )
     start_year = _normalize_year(parts.get("start_year"), year)
     end_year = _normalize_year(parts.get("end_year"), start_year)
     start_time = _normalize_time_text(parts["start_time"])
@@ -95,6 +125,8 @@ def parse_datetime_range(date_str: str, year: int | None = None) -> tuple[dateti
 
     if not parts.get("end_month") and end < start:
         end = end + timedelta(days=1)
+    elif not parts.get("end_year") and end < start:
+        end = end.replace(year=end.year + 1)  # December 31 to January 1
 
     return start.astimezone(UTC), end.astimezone(UTC)
 
@@ -151,6 +183,20 @@ def _collect_notice_cards(container: Any) -> list:
     return cards
 
 
+def _parse_period(label: str, raw_date: str) -> dict:
+    """One closure period; without ``start_utc``/``end_utc`` if the date is unreadable."""
+    period: dict[str, Any] = {"label": label, "raw_date": raw_date}
+    if REVOKED_LABEL_RE.search(label):
+        period["revoked"] = True
+    try:
+        start_dt, end_dt = parse_datetime_range(raw_date)
+    except ValueError:
+        return period
+    period["start_utc"] = start_dt.isoformat()
+    period["end_utc"] = end_dt.isoformat()
+    return period
+
+
 def parse_notice_container(container: Any, category: str | None = None) -> dict:
     """Parse a notice container element into a structured dict."""
     title = None
@@ -184,17 +230,10 @@ def parse_notice_container(container: Any, category: str | None = None) -> dict:
                 continue
 
             if "cms-small-text" in classes and label:
-                period: dict[str, Any] = {
-                    "label": label,
-                    "raw_date": text,
-                }
-                try:
-                    start_dt, end_dt = parse_datetime_range(text)
-                    period["start_utc"] = start_dt.isoformat()
-                    period["end_utc"] = end_dt.isoformat()
-                except Exception:
-                    pass  # Silently skip unparseable dates (pure parser, no logging)
-                periods.append(period)
+                # One period can list several days: "12/22/26 from ...; 12/23/26 from ...".
+                for raw_date in (part.strip() for part in text.split(";")):
+                    if raw_date:
+                        periods.append(_parse_period(label, raw_date))
                 label = None
 
     if category == "road":
@@ -202,16 +241,18 @@ def parse_notice_container(container: Any, category: str | None = None) -> dict:
     else:
         origin = destination = None
 
-    primary = periods[0] if periods else {}
+    # The days of the first closed period: normally one, else first to last.
+    closed = [p for p in periods if not p.get("revoked")] or periods
+    primary = [p for p in closed if p["label"] == closed[0]["label"]]
 
     return {
         "title": title,
         "description": description,
         "origin": origin,
         "destination": destination,
-        "start_utc": primary.get("start_utc"),
-        "end_utc": primary.get("end_utc"),
-        "raw_date": primary.get("raw_date"),
+        "start_utc": primary[0].get("start_utc") if primary else None,
+        "end_utc": primary[-1].get("end_utc") if primary else None,
+        "raw_date": "; ".join(p["raw_date"] for p in primary) or None,
         "periods": periods,
     }
 

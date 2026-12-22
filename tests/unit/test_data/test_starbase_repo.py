@@ -157,3 +157,32 @@ def test_save_road_alert_raises_on_db_failure(tmp_path, monkeypatch):
 
     with pytest.raises(Exception):
         road_alerts.save(_road_alert(), bad_db)
+
+
+# --------------------------------------------------------------------------- #
+# Alerts whose date could not be parsed, and revocations
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("repo", [beach_alerts, road_alerts])
+def test_alerts_with_unreadable_dates_are_separate(db_path, repo):
+    def alert(raw_date):
+        return {"origin": "Pad", "destination": "Port", "raw_date": raw_date}
+
+    repo.save(alert("Dec 28 TBD"), db_path)
+    for row in repo.needing_post(db_path):
+        repo.mark_posted(row["alert_key"], None, db_path)
+
+    assert repo.save(alert("Dec 30 all day"), db_path) == "inserted"
+    assert repo.save(alert("Dec 30 all day"), db_path) == "unchanged"
+    assert len(repo.needing_post(db_path)) == 1
+
+
+def test_revoking_a_posted_closure_is_posted(db_path):
+    alert = _beach_alert()
+    beach_alerts.save(alert, db_path)
+    for row in beach_alerts.needing_post(db_path):
+        beach_alerts.mark_posted(row["alert_key"], None, db_path)
+
+    revoked = {"label": "Revocation of Closure", "raw_date": "July 8", "revoked": True}
+    beach_alerts.save({**alert, "periods": [*alert["periods"], revoked]}, db_path)
+
+    assert len(beach_alerts.needing_post(db_path)) == 1

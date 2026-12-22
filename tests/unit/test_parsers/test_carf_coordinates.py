@@ -38,3 +38,23 @@ def test_degrees_minutes_seconds_tokens():
         pytest.approx((25 + 59 / 60 + 30 / 3600, -(95 + 48 / 60))),
         pytest.approx((28 + 28 / 60, 165.0)),
     ]
+
+
+@pytest.mark.parametrize(
+    "text, lower, upper",
+    [
+        # 12/423 (2026-12-22): "31-3" is the Starlink mission.
+        ("STLK 31-3 STNR ALT RESERVATION WI {area} SFC-UNL", "SFC", "UNL"),
+        ("STLK 31-3 WI {area} SFC-18000FT", "SFC", "18000 FT"),
+        ("WI {area} 5000-10000FT", "5000 FT", "10000 FT"),
+        ("WI {area} FL180-UNL", "FL180", "UNL"),
+        ("STLK 31-3 WI {area}", None, None),
+    ],
+)
+def test_altitude_is_not_read_from_the_mission_name(text, lower, upper):
+    area = "273700N1394700W TO 282800N1363500W TO 293200N1300600W"
+    parsed = parse_carf_message(
+        f"!CARF 12/423 ZLA AIRSPACE {text.format(area=area)} 2612221924-2612222128"
+    )
+
+    assert (parsed["Q"].get("lower"), parsed["Q"].get("upper")) == (lower, upper)
