@@ -22,8 +22,8 @@ This module imports only from ``src.data`` and ``src.core``.
 import json
 from typing import Dict, List, Optional
 
-from src.data.connection import get_connection, transaction
-from src.data.repository import PostedItemRepository
+from src.data.connection import get_connection, transaction, upsert
+from src.data.repository import PostedItemRepository, payload_hash
 
 # Stored columns besides the notice_key key, in table order.
 _FIELDS = (
@@ -78,11 +78,20 @@ class UscgLnmRepository(PostedItemRepository):
         }
         return notice_key, fields, hashed
 
-    def stored_uids(self, db_path: Optional[str] = None) -> List[set]:
-        """The set of MSI_UIDs of every stored notice."""
+    def stored(self, db_path: Optional[str] = None) -> List[Dict]:
+        """Every stored notice, posted or not."""
         with transaction(get_connection(db_path)) as cur:
-            cur.execute(f"SELECT msi_uids_json FROM {self.table}")
-            return [set(json.loads(r["msi_uids_json"] or "[]")) for r in cur.fetchall()]
+            cur.execute(f"SELECT {', '.join(self.columns)} FROM {self.table} ORDER BY id")
+            return self.after_load([dict(r) for r in cur.fetchall()])
+
+    def replace(self, old_key: str, record: Dict, db_path: Optional[str] = None) -> None:
+        """Store *record*, key included, in place of *old_key* without posting it again."""
+        key, fields, hashed = self.prepare(record)
+        with transaction(get_connection(db_path)) as cur:
+            upsert(
+                cur, self.table, self.key_col, old_key,
+                {self.key_col: key, **fields}, payload_hash(hashed),
+            )
 
     def after_load(self, rows: List[Dict]) -> List[Dict]:
         for row in rows:

@@ -217,7 +217,9 @@ def test_queries_for_incomplete_fetches(pg):
     assert fcc_els_applications.save({**app, "detail": {}}, pg) == "unchanged"
 
     uscg_lnm_notices.save({"notice_key": "LNM 1", "msi_uids": ["1", "2"]}, pg)
-    assert uscg_lnm_notices.stored_uids(pg) == [{"1", "2"}]
+    uscg_lnm_notices.replace("LNM 1", {"notice_key": "LNM 0", "msi_uids": ["0", "1", "2"]}, pg)
+    (row,) = uscg_lnm_notices.stored(pg)
+    assert (row["notice_key"], row["msi_uids"]) == ("LNM 0", ["0", "1", "2"])
 
     starship_documentaries.save({"episode_id": "StarshipDoc_Ep003", "episode": 3}, pg)
     assert starship_documentaries.missing_episodes(pg) == [1, 2]
