@@ -111,6 +111,17 @@ def test_card_data_keeps_areas_as_separate_polygons():
     assert card["windows"] == ["Сентябрь 28, 12:15 - 14:14", "Сентябрь 30, 23:15 - 01:22"]
 
 
+def test_reentry_notice_is_described_as_a_reentry():
+    notice = _safety(
+        areas=[{"label": "REENTRY HAZARD AREA", "coords": [[25.9, -97.2], [26.2, -96.4], [26.8, -97.5]]}]
+    )
+
+    assert bnm_card_data(notice)["details"] == (
+        "ОПАСНАЯ ЗОНА ДЛЯ СУДОВ ПРИ ВОЗВРАЩЕНИИ SPACEX STARSHIP FLT-14"
+    )
+    assert "<b>Зоны:</b> A — зона возвращения корабля" in format_uscg_bnm_notice(notice)
+
+
 # --- posting ------------------------------------------------------------------
 
 

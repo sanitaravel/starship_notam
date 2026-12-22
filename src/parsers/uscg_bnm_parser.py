@@ -14,7 +14,14 @@ Pure-function parser for a Coast Guard GovDelivery RSS feed
 
 The Southeast District writes vertices as ``FROM 25-58-00N/097-13-00W TO ...
 TO BEGINNING`` (sometimes with a three-digit latitude, ``025-58-00N``) and its
-windows without the ``Z``. A cancellation names the bulletin it cancels and,
+windows without the ``Z``. A reentry bulletin has one area without a letter
+(BNM 0149-26)::
+
+    1. SPACE VEHICLE REENTRY OPERATIONS, ... REENTRY HAZARD AREA FOR STARSHIP FLIGHT 16:
+      25-56-00N 097-09-00W, ... AND 25-58-00N 097-12-00W.
+      2. ... PRIMARY AND BACKUP REENTRY HAZARD PERIODS INCLUDE: ...
+
+A cancellation names the bulletin it cancels and,
 for launches, the outcome::
 
     1. CANCEL CGD-SE BNM 9076-26 DTG 271742Z SEP 26 2. STARSHIP FLIGHT 14, SUCCESSFUL LAUNCH. BT
@@ -52,7 +59,11 @@ _OUTCOME = re.compile(r"\b2\.\s+(.*?)\s*(?:\bBT\b|$)", re.DOTALL)
 
 _FLIGHT = re.compile(r"\bSTARSHIP\s+FLIGHT\s+(\d+)", re.IGNORECASE)
 
-_MISSION = re.compile(r"HAZARD AREAS FOR\s+([^:]+?)\s*:", re.IGNORECASE)
+# The heading of paragraph 1: "HAZARD AREAS FOR STARSHIP FLIGHT 14:" or
+# "REENTRY HAZARD AREA FOR STARSHIP FLIGHT 16:".
+_MISSION = re.compile(
+    r"(?P<reentry>\bRE-?ENTRY\s+)?HAZARD AREAS? FOR\s+(?P<mission>[^:]+?)\s*:", re.IGNORECASE
+)
 
 # Lettered hazard areas in paragraph 1: "A. HIGH RISK HAZARD AREA 25-12-00N ...".
 _AREA = re.compile(r"(?:^|\s)([A-Z])\.\s+(.*?)(?=\s[A-Z]\.\s|$)", re.DOTALL)
@@ -107,15 +118,21 @@ def _degrees(deg: str, minutes: str, seconds: str | None, hemisphere: str) -> fl
 
 
 def _areas(text: str) -> list[dict]:
-    """Paragraph 1's lettered areas -> ``[{"label": ..., "coords": [[lat, lon], ...]}]``."""
+    """Paragraph 1's areas -> ``[{"label": ..., "coords": [[lat, lon], ...]}]``.
+
+    A paragraph without lettered areas is one area.
+    """
     start = _MISSION.search(text)
     if not start:
         return []
     end = re.search(r"\s2\.\s", text[start.end():])
     section = text[start.end(): start.end() + end.start() if end else len(text)]
 
+    bodies = [body for _, body in _AREA.findall(section)] or [section]
+    default_label = "REENTRY HAZARD AREA" if start.group("reentry") else ""
+
     areas = []
-    for _, body in _AREA.findall(section):
+    for body in bodies:
         vertices = list(_VERTEX.finditer(body))
         if not vertices:
             continue
@@ -125,7 +142,7 @@ def _areas(text: str) -> list[dict]:
             [_degrees(*v.group(1, 2, 3, 4)), _degrees(*v.group(5, 6, 7, 8))]
             for v in vertices
         ]
-        areas.append({"label": label, "coords": coords})
+        areas.append({"label": label or default_label, "coords": coords})
     return areas
 
 
@@ -166,7 +183,7 @@ def _parse_item(item: ET.Element) -> dict | None:
         "region": region,
         "title": title,
         "flight": flight.group(1) if flight else "",
-        "mission": " ".join(mission.group(1).split()) if mission else "",
+        "mission": " ".join(mission.group("mission").split()) if mission else "",
         "starship": "STARSHIP" in text,
         "areas": _areas(text),
         "windows": [
