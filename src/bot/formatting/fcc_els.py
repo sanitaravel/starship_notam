@@ -63,7 +63,9 @@ def format_fcc_els_application(app: dict) -> str:
     if call_sign:
         parts.append(f"<b>Позывной:</b> {html.escape(call_sign)}")
     parts.append(f"<b>Статус:</b> {html.escape(status)}")
-    parts.append(f"<b>Дата получения:</b> {html.escape(receipt_date)}")
+    # "Receipt Date" is when the FCC received the application, not when the
+    # applicant got the licence.
+    parts.append(f"<b>Дата поступления в FCC:</b> {html.escape(receipt_date)}")
     parts.append(f"<b>Дата статуса:</b> {html.escape(status_date)}")
 
     detail = coerce_json(app.get("detail_json"), {})
