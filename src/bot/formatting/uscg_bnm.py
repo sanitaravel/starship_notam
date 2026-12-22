@@ -24,6 +24,7 @@ _DISTRICTS = {
 _AREA_LABELS = {
     "HIGH RISK HAZARD AREA": "зона высокого риска",
     "HAZARD AREA": "опасная зона",
+    "REENTRY HAZARD AREA": "зона возвращения корабля",
 }
 
 # Outcomes stated by cancellations; others are shown as written.
