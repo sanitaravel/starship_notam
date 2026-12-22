@@ -221,14 +221,14 @@ def render_notam_image(notam_dict: dict, output_path: str = "notam_sample.png") 
     zone = notam.get('zone')
     top = notam.get('top')
     if zone or top:
-        # Determine height text, treating 999 as unlimited
+        # Determine height text, treating 999 (ICAO) and UNL (CARF) as unlimited
         height_text = None
         if top is not None:
             try:
                 top_int = int(str(top).lstrip('0') or '0')
             except Exception:
                 top_int = None
-            if top_int == 999:
+            if top_int == 999 or top == 'UNL':
                 height_text = 'Неограниченно'
             else:
                 height_text = str(top)

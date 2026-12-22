@@ -7,6 +7,7 @@ line past the bottom edge and pushed the active windows off the card.
 
 from __future__ import annotations
 
+import pytest
 from PIL import Image, ImageDraw
 
 from src.parsers import parse_notam
@@ -103,3 +104,10 @@ def test_long_list_of_windows_is_cut_to_fit(monkeypatch):
 
 def test_card_number_hides_the_location_suffix():
     assert notam_from_db_row("A0001_26@TTZP", {"E": "X"})["number"] == "A0001/26"
+
+
+@pytest.mark.parametrize("top", ["999", "UNL"])
+def test_unlimited_height(monkeypatch, top):
+    card = {"number": "12/423", "details": "X", "top": top, "coords": None}
+
+    assert any(t == "Высота: Неограниченно" for _, t in _drawn_text(monkeypatch, card))
