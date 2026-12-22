@@ -9,6 +9,7 @@ from src.parsers.coord_parser import (
     parse_coord_groups_from_text,
     parse_coords_from_text,
 )
+from src.parsers.notam_parser import notam_number
 from src.parsers.notam_time import parse_notam_time
 from src.parsers.schedule import _RU_MONTHS, parse_notam_windows_with_dates
 from src.visualization.image_composer.titles import extract_starship_template
@@ -66,8 +67,7 @@ def notam_from_db_row(name: str, parsed: dict) -> dict:
         coords = None
         radius_nm = None
 
-    # Stored names use '_' in place of '/' (A0669_26 -> A0669/26).
-    number = str(name).strip().replace('_', '/')
+    number = notam_number(name)
 
     # Strip trailing punctuation from details
     if details:

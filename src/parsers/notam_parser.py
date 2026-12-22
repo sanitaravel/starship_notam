@@ -15,6 +15,15 @@ from src.parsers.notam_time import parse_notam_time
 _COORD_RE = re.compile(r'\d{4,6}[NS]\d{5,7}[EW]')
 
 
+def notam_number(name) -> str:
+    """The published number of a stored NOTAM name: ``A0669_26`` -> ``A0669/26``.
+
+    Names of NOTAMs sharing a number end in ``@`` and the location (see
+    ``data.notam_repo.save_notam``), which is not part of the number.
+    """
+    return str(name or "").strip().split("@")[0].replace("_", "/")
+
+
 def _find_fields(text: str) -> Dict[str, str]:
     # Find labels like "Q)", "A)", "B)", ... up to "G)" and capture content between them.
     # Labels may appear at line start or inline (e.g. "B) 2605152321 C) 2605220248").

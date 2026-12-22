@@ -18,6 +18,15 @@ def hashtag_line(*tags: str) -> str:
     return " ".join(t for t in tags if t)
 
 
+def labelled(label: str, lines: list[str]) -> str:
+    """``<b>label:</b> line``, or the lines below the label when there are several.
+
+    The lines are HTML already.
+    """
+    separator = " " if len(lines) == 1 else "\n"
+    return f"<b>{label}:</b>{separator}" + "\n".join(lines)
+
+
 def coerce_json(value, default):
     """Return ``value`` decoded from JSON if it is a string.
 

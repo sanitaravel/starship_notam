@@ -425,3 +425,83 @@ def test_faa_license_includes_hashtags():
     msg = formatting.format_faa_license({"is_new": True, "doc_number": "X"})
 
     assert msg.rstrip().endswith("#SpaceUpdates #FAA #Лицензия")
+
+
+# ---------------------------------------------------------------------------
+# Beach closures over several days, FAA windows, NOTAM names
+# ---------------------------------------------------------------------------
+def test_format_beach_alert_groups_days_and_names_the_revocation():
+    def period(label, day, **extra):
+        return {
+            "label": label,
+            "start_utc": f"2026-12-{day}T15:15:00+00:00",
+            "end_utc": f"2026-12-{day + 1}T03:00:00+00:00",
+            **extra,
+        }
+
+    msg = formatting.format_beach_alert({
+        "periods_json": [
+            period("Primary Closure Period", 22),
+            period("Primary Closure Period", 23),
+            period("Revocation of Closure", 23, revoked=True),
+        ]
+    })
+
+    assert (
+        "<b>Основной период:</b>\n"
+        "22.12.2026 15:15 UTC – 23.12.2026 03:00 UTC\n"
+        "23.12.2026 15:15 UTC – 24.12.2026 03:00 UTC"
+    ) in msg
+    assert "<b>Перекрытие отменено:</b> 23.12.2026 15:15 UTC – 24.12.2026 03:00 UTC" in msg
+    assert "Запасной" not in msg
+
+
+def test_format_beach_alert_shows_every_backup_period():
+    msg = formatting.format_beach_alert({
+        "periods_json": [{"label": f"P{i}", "raw_date": f"day {i}"} for i in range(3)]
+    })
+
+    assert "<b>Запасной период:</b>\nday 1\nday 2" in msg
+
+
+def test_format_road_alert_shows_an_unreadable_date_as_published():
+    msg = formatting.format_road_alert(
+        {"origin": "Pad", "destination": "Port", "raw_date": "next week, <TBD>"}
+    )
+
+    assert "<b>Время:</b> next week, &lt;TBD&gt;" in msg
+
+
+@pytest.mark.parametrize(
+    "window, expected",
+    [
+        ("12/23/26\t2002Z-0045Z", "<b>Запасное окно:</b> 23.12.2026 20:02–00:45 UTC"),
+        ("TBD <1>", "<b>Запасное окно:</b> TBD &lt;1&gt;"),
+        ("13/45/26 0100Z-0200Z", "<b>Запасное окно:</b> 13/45/26 0100Z-0200Z"),
+        (
+            "12/23/26 0100Z-0200Z, 12/24/26 0100Z-0200Z",
+            "<b>Запасное окно:</b>\n23.12.2026 01:00–02:00 UTC\n24.12.2026 01:00–02:00 UTC",
+        ),
+    ],
+)
+def test_format_faa_activity_backup_window(window, expected):
+    msg = formatting.format_faa_activity(
+        {"mission": "X", "primary_window": None, "backup_window": window}
+    )
+
+    assert expected in msg
+
+
+def test_format_faa_activity_omits_a_none_window():
+    msg = formatting.format_faa_activity(
+        {"mission": "X", "primary_window": "12/22/26 0100Z-0200Z", "backup_window": "NONE"}
+    )
+
+    assert "Запасное" not in msg
+
+
+def test_notam_caption_hides_the_location_that_tells_equal_numbers_apart():
+    caption = formatting.build_notam_caption("A0001_26@TTZP", {"E": "X"})
+
+    assert "<b>Код NOTAM:</b> A0001/26\n" in caption
+    assert caption.endswith("#A000126")

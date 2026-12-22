@@ -44,6 +44,19 @@ def _lower_blocks_height(notam: dict) -> int:
     return height
 
 
+def _clip_windows(notam: dict, height: int) -> dict:
+    """*notam* with only the active windows whose block fits in ``height``.
+
+    The last line then says how many were left out.
+    """
+    windows = notam.get("windows") or []
+    excess = _lower_blocks_height(notam) - height
+    if not windows or excess <= 0:
+        return notam
+    kept = max(1, len(windows) - -(-excess // (24 + 2))) - 1
+    return {**notam, "windows": [*windows[:kept], f"… и ещё {len(windows) - kept}"]}
+
+
 def _clip_lines(draw, lines: list[str], font, width: int, max_lines: int) -> list[str]:
     """Return at most ``max_lines`` of ``lines``, the last ending in "…" if cut."""
     if len(lines) <= max_lines:
@@ -127,9 +140,13 @@ def render_notam_image(notam_dict: dict, output_path: str = "notam_sample.png") 
     if cur:
         lines.append(cur)
 
+    # A long daily schedule leaves room for a few lines of details.
+    column = CANVAS_H - PADDING - left_y
+    notam = _clip_windows(notam, column - min(len(lines), 3) * (28 + 4))
+
     # Cut the details to the lines that fit above the time and zone blocks,
     # so a long raw E field (a coordinate list) never pushes them off the card.
-    max_lines = max(1, (CANVAS_H - PADDING - left_y - _lower_blocks_height(notam)) // (28 + 4))
+    max_lines = max(1, (column - _lower_blocks_height(notam)) // (28 + 4))
     lines = _clip_lines(draw, lines, details_font, left_w, max_lines)
 
     for ln in lines:

@@ -86,3 +86,25 @@ def test_parse_faa_advisory_html_is_deterministic(sample_faa_advisory_html):
     assert parse_faa_advisory_html(sample_faa_advisory_html) == (
         parse_faa_advisory_html(sample_faa_advisory_html)
     )
+
+
+def test_mission_listed_twice_is_one_activity_with_both_windows():
+    """Activities are stored by mission: two entries would overwrite each other."""
+    html = (
+        "<pre>PLANNED LAUNCH/REENTRY:\n"
+        "SPACEX STARSHIP, BOCA CHICA, TX\nPRIMARY: 12/22/26 0100Z-0200Z\n"
+        "BACKUP: 12/25/26 0100Z-0200Z\n"
+        "OTHER, FL\nPRIMARY: 12/22/26 0500Z-0600Z\n"
+        "SPACEX STARSHIP, BOCA CHICA, TX\nPRIMARY: 12/23/26 0100Z-0200Z\n"
+        "BACKUP: 12/25/26 0100Z-0200Z\n"
+        "FLIGHT CHECK(S):</pre>"
+    )
+
+    assert parse_faa_advisory_html(html) == [
+        {
+            "mission": "SPACEX STARSHIP, BOCA CHICA, TX",
+            "primary_window": "12/22/26 0100Z-0200Z; 12/23/26 0100Z-0200Z",
+            "backup_window": "12/25/26 0100Z-0200Z",
+        },
+        {"mission": "OTHER, FL", "primary_window": "12/22/26 0500Z-0600Z", "backup_window": None},
+    ]
