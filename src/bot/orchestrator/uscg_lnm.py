@@ -106,6 +106,17 @@ def _starship_notices(items: list[dict]) -> list[dict]:
     return sorted(notices, key=lambda n: _uid_order({"msi_uid": n["msi_uids"][0]}))
 
 
+def _without_partial(notices: list[dict]) -> list[dict]:
+    """*notices* without those of which only some items were fetched.
+
+    Used when a layer file failed: a notice split across files would look
+    changed with half of its items, and again once the file is back. New
+    notices are kept, so a file that stays broken does not hold them back.
+    """
+    stored = uscg_lnm_notices.stored_uids(config.DB_PATH)
+    return [n for n in notices if not any(set(n["msi_uids"]) < uids for uids in stored)]
+
+
 def _save_uscg_lnm_notices(notices: list[dict]) -> list[str]:
     """Persist *notices* (oldest first); return their keys."""
     kept = []
@@ -139,8 +150,9 @@ async def process_uscg_lnm_notices(chat_list: list[str]) -> None:
     """Fetch the NAVCEN Space Operations layers and post new or changed Starship items."""
     logger.info("Refreshing USCG Local Notices to Mariners needing a post")
     try:
-        items, _ = await asyncio.to_thread(_fetch_items)
-        _save_uscg_lnm_notices(_starship_notices(items))
+        items, failed = await asyncio.to_thread(_fetch_items)
+        notices = _starship_notices(items)
+        _save_uscg_lnm_notices(_without_partial(notices) if failed else notices)
     except Exception:
         logger.exception("Failed to fetch and parse USCG LNM layers")
 

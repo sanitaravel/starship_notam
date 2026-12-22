@@ -77,3 +77,12 @@ def test_latest_episode(initialized_db):
 def test_incomplete_record_is_skipped(initialized_db, record):
     assert starship_documentaries.save(record, initialized_db) == "skipped"
     assert starship_documentaries.needing_post(initialized_db) == []
+
+
+def test_missing_episodes(initialized_db):
+    assert starship_documentaries.missing_episodes(initialized_db) == []
+
+    for number in (1, 2, 4, 6):
+        starship_documentaries.save(_episode(number), initialized_db)
+
+    assert starship_documentaries.missing_episodes(initialized_db) == [3, 5]

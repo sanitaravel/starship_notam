@@ -20,8 +20,9 @@ This module imports only from ``src.data`` and ``src.core``.
 """
 
 import json
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+from src.data.connection import get_connection, transaction
 from src.data.repository import PostedItemRepository
 
 # Stored columns besides the notice_key key, in table order.
@@ -76,6 +77,12 @@ class UscgLnmRepository(PostedItemRepository):
             "windows": record.get("windows") or [],
         }
         return notice_key, fields, hashed
+
+    def stored_uids(self, db_path: Optional[str] = None) -> List[set]:
+        """The set of MSI_UIDs of every stored notice."""
+        with transaction(get_connection(db_path)) as cur:
+            cur.execute(f"SELECT msi_uids_json FROM {self.table}")
+            return [set(json.loads(r["msi_uids_json"] or "[]")) for r in cur.fetchall()]
 
     def after_load(self, rows: List[Dict]) -> List[Dict]:
         for row in rows:

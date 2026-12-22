@@ -35,7 +35,12 @@ async def process_starship_documentaries(chat_list: list[str]) -> None:
         # Stored-but-unposted episodes count too: they are already pending.
         latest = starship_documentaries.latest_episode(config.DB_PATH)
         episodes = await asyncio.to_thread(starship_documentary_fetcher.fetch_after, latest)
-        _save_starship_documentaries(episodes or [])
+        # An episode can come out after a later one.
+        missing = starship_documentaries.missing_episodes(config.DB_PATH)
+        late = missing and await asyncio.to_thread(
+            starship_documentary_fetcher.fetch_episodes, missing
+        )
+        _save_starship_documentaries([*(late or []), *(episodes or [])])
     except Exception:
         logger.exception("Failed to fetch Starship documentary episodes")
 

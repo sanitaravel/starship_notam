@@ -268,3 +268,18 @@ def test_prefill_script_reports_failure(lnm_env):
     set_layers(None)
 
     assert prefill_uscg_lnm.main([]) == 1
+
+
+@pytest.mark.parametrize("half", [0, 1])
+async def test_failed_layer_does_not_repost_half_of_a_split_notice(lnm_env, half):
+    sent, _, set_layers = lnm_env
+    first, second = _split_pair()
+    set_layers([first], [second])
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+
+    set_layers(*(None if i == half else [item] for i, item in enumerate((first, second))))
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+    set_layers([first], [second])
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+
+    assert len(sent) == 1

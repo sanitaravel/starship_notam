@@ -442,6 +442,8 @@ StarshipDoc_Ep003-4k3.ts
 - **Probing:** fetch the 4K playlist of each number after the highest stored
   episode, under the new URL pattern and then the old one (`STARSHIP_DOC_URLS`). Stop after `STARSHIP_DOC_LOOKAHEAD` (default 2) numbers in
   a row are not online, so a skipped number doesn't hide later episodes.
+  Gaps below the highest stored episode are probed too, so an episode
+  released after a later one is still found.
   403/404/410, or a 200 without the `#EXTM3U` header, means "not released";
   any other error fails the whole fetch, so nothing is mistaken for "no new
   episodes".

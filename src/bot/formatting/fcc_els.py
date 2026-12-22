@@ -19,6 +19,15 @@ _TAGS_FCC = (TAG_COMMON, "#FCC", "#Заявка")
 _FCC_ELS_BASE_URL = "https://apps.fcc.gov/oetcf/els/reports/"
 
 
+# Telegram's limit for a text message, in UTF-16 units. Applied to the HTML,
+# which is never shorter than the text Telegram counts.
+_MESSAGE_LIMIT = 4096
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
 def format_fcc_els_application(app: dict) -> str:
     """Format an FCC ELS application dict into a Russian-language HTML string.
 
@@ -26,7 +35,8 @@ def format_fcc_els_application(app: dict) -> str:
     displayed in ``dd.mm.yyyy`` style. The expandable blockquote contains the
     "purpose of operation" and the STA "Explanation" detail fields (parsed from
     ``detail_json``, which may be a dict or a JSON string), each under its own
-    label. A link to the source FCC ELS application (resolved from
+    label; the longer one is cut when the message would exceed Telegram's
+    limit. A link to the source FCC ELS application (resolved from
     ``current_detail_url``) is appended when available. The requested period of
     operation also comes from the detail fields; the receipt date is not shown,
     because the linked page does not name it. Performs no network I/O;
@@ -85,35 +95,35 @@ def format_fcc_els_application(app: dict) -> str:
     purpose_value = str(detail.get(purpose_label) or "").strip()
     explanation_value = str(detail.get(explanation_label) or "").strip()
 
-    bq_lines = []
-    if purpose_value:
-        bq_lines.append(
-            f"<b>Цель эксплуатации:</b> {html.escape(purpose_value)}"
-        )
-    if explanation_value:
-        bq_lines.append(
-            f"<b>Обоснование:</b> {html.escape(explanation_value)}"
-        )
+    texts = {"Цель эксплуатации": purpose_value, "Обоснование": explanation_value}
 
-    if bq_lines:
-        expandable_bq = (
-            "<blockquote expandable>"
-            + "\n\n".join(bq_lines)
-            + "</blockquote>"
-        )
-        parts.append(expandable_bq)
+    def blockquote() -> list[str]:
+        lines = [f"<b>{label}:</b> {html.escape(text)}" for label, text in texts.items() if text]
+        if not lines:
+            return []
+        return ["<blockquote expandable>" + "\n\n".join(lines) + "</blockquote>"]
 
     # Append a link to the source FCC ELS application when available. The
     # scraped ``current_detail_url`` is typically root-relative, so resolve it
     # against the ELS reports base to produce an absolute, clickable URL.
     detail_url = str(app.get("current_detail_url") or "").strip()
+    footer = []
     if detail_url:
         absolute_url = urljoin(_FCC_ELS_BASE_URL, detail_url)
-        parts.append(
+        footer.append(
             f'<a href="{html.escape(absolute_url, quote=True)}">'
             "Открыть заявку</a>"
         )
 
-    parts.append(hashtag_line(*_TAGS_FCC))
+    footer.append(hashtag_line(*_TAGS_FCC))
 
-    return "\n\n".join(parts)
+    message = "\n\n".join(parts + blockquote() + footer)
+    while (excess := _utf16_len(message) - _MESSAGE_LIMIT) > 0 and any(texts.values()):
+        # Cut the raw text, not the HTML, so no tag or entity is split. A
+        # character takes up to 6 units ("&quot;"), hence the small steps.
+        label = max(texts, key=lambda name: len(texts[name]))
+        text = texts[label].removesuffix("…")
+        cut = max(1, excess // 6)
+        texts[label] = text[:-cut].rstrip() + "…" if len(text) > cut else ""
+        message = "\n\n".join(parts + blockquote() + footer)
+    return message

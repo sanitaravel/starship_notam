@@ -21,6 +21,7 @@ new episodes".
 
 Public API:
     starship_documentary_fetcher.fetch_after(latest: int) -> list[dict] | None
+    starship_documentary_fetcher.fetch_episodes(numbers: list[int]) -> list[dict] | None
 """
 
 from __future__ import annotations
@@ -122,6 +123,17 @@ class StarshipDocFetcher:
             number += 1
         logger.info("Found %d new %s episode(s) after %d", len(found), self.name, latest)
         return found
+
+    def fetch_episodes(self, numbers: list[int]) -> list[dict] | None:
+        """Return those of the episodes *numbers* that are released.
+
+        For the gaps left by an episode that came out after a later one.
+        Returns None if any request fails.
+        """
+        results = [self._probe(number) for number in numbers]
+        if any(result is None for result in results):
+            return None
+        return [result for result in results if result is not _NOT_RELEASED]
 
 
 starship_documentary_fetcher = StarshipDocFetcher()

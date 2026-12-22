@@ -161,3 +161,23 @@ async def test_unsent_episode_is_retried_even_when_fetch_fails(doc_env, monkeypa
     )
     await starship_doc.process_starship_documentaries(["chat"])
     assert len(sent) == 1
+
+
+async def test_episode_released_after_a_later_one_is_posted(doc_env, monkeypatch):
+    sent, _, set_online = doc_env
+    set_online(1, 3)
+    probed = []
+
+    def fetch_episodes(numbers):
+        probed.append(numbers)
+        return [_episode(2)] if len(probed) == 2 else []
+
+    monkeypatch.setattr(
+        starship_doc.starship_documentary_fetcher, "fetch_episodes", fetch_episodes
+    )
+
+    for _ in range(4):
+        await starship_doc.process_starship_documentaries(["chat"])
+
+    assert probed == [[2], [2]]  # nothing is missing in the first and last cycle
+    assert [t.split("<b>Эпизод ")[1][0] for t in sent] == ["1", "3", "2"]
