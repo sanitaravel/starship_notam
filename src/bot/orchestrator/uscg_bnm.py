@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from src.bot.formatting import format_uscg_bnm_notice
@@ -21,6 +22,15 @@ from src.visualization.image_composer import plot_bnm_notice
 
 # Project root is three levels up from this file (see notams.py).
 _MAPS_DIR = Path(__file__).resolve().parents[3] / "maps"
+
+
+# A cancellation first seen later than this after its issue is not news: it is
+# recorded without a post.
+_CANCELLATION_MAX_AGE = timedelta(days=7)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _fetch_notices() -> tuple[list[dict], int]:
@@ -73,6 +83,19 @@ def _save_uscg_bnm_notices(notices: list[dict]) -> list[str]:
     return kept
 
 
+def _skip_old_cancellations(notices: list[dict]) -> None:
+    """Mark cancellations older than ``_CANCELLATION_MAX_AGE`` as already posted."""
+    oldest = (_utc_now() - _CANCELLATION_MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
+    old = [
+        n["notice_key"]
+        for n in notices
+        if n.get("cancels") and n.get("published_at") and n["published_at"] < oldest
+    ]
+    skipped = uscg_bnm_notices.mark_many_posted(old, None, config.DB_PATH)
+    if skipped:
+        logger.info(f"Recorded {skipped} old USCG BNM cancellation(s) without a post")
+
+
 def _render_map(notice: dict) -> str | None:
     """Draw the hazard-area card of a safety notice; None for text-only posts.
 
@@ -96,6 +119,7 @@ async def process_uscg_bnm_notices(chat_list: list[str]) -> None:
     try:
         notices, _ = await asyncio.to_thread(_fetch_notices)
         _save_uscg_bnm_notices(notices)
+        _skip_old_cancellations(notices)
     except Exception:
         logger.exception("Failed to fetch and parse USCG BNM feeds")
 

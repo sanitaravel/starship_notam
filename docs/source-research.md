@@ -240,6 +240,11 @@ of the area:
 Cancellation:
 `1. CANCEL CGD-SE BNM 9076-26 DTG 271742Z SEP 26 2. STARSHIP FLIGHT 14, SUCCESSFUL LAUNCH. BT`
 
+Heartland titles every cancellation `CANCELLATION/CGD-H BNM 0138-26`, with no
+region or `SPACE OPERATIONS`, so only the body or the stored safety notice
+tells a Starship one apart: `2. STARSHIP FLIGHT 15 REENTRY COMPLETE. BT`. The
+bot records cancellations older than 7 days without posting them.
+
 Fields to extract:
 
 | Field | Pattern |
