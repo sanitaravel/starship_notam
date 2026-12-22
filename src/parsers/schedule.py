@@ -13,6 +13,7 @@ Everything else is an implementation helper.
 """
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import date, datetime, timedelta
 
@@ -64,6 +65,25 @@ def _fmt_window(start_tok: str, end_tok: str) -> str | None:
     return f"{a} - {b}"
 
 
+def _month_of_day(day: int, base: datetime, end: datetime | None) -> tuple[int, int]:
+    """``(year, month)`` of a day given without a month.
+
+    It is the month of ``base`` (the NOTAM start), or the next one for a day
+    smaller than the base day, unless that would put it after ``end`` (the
+    NOTAM end): a schedule can still list a day before the start.
+    """
+    if day < base.day:
+        year, month = (base.year + 1, 1) if base.month == 12 else (base.year, base.month + 1)
+        if end is None or (year, month, day) <= (end.year, end.month, end.day):
+            return year, month
+    return base.year, base.month
+
+
+def _year_of_month(month: int, base: datetime | None) -> int | None:
+    """The year of a month named in a schedule that starts at ``base``."""
+    return None if base is None else base.year + (month < base.month)
+
+
 def _day_label(
     day: int,
     base: datetime | None,
@@ -73,21 +93,14 @@ def _day_label(
     """Return a ``Месяц DD`` label for a day-of-month.
 
     When ``month`` is given (resolved from an explicit month token in the
-    schedule, e.g. ``SEP``/``OCT``), it is used directly. Otherwise ``base``
-    (the NOTAM start datetime) supplies the month and the day is rolled into
-    the next month when it is smaller than the base day, unless that would put
-    it after ``end`` (the NOTAM end datetime): a schedule can still list a day
-    before the start.
+    schedule, e.g. ``SEP``/``OCT``), it is used directly. Otherwise it follows
+    from ``base`` and ``end`` (see :func:`_month_of_day`).
     """
     if month is not None:
         return f"{_RU_MONTHS[month]} {day:02d}"
     if base is None:
         return f"{day:02d}"
-    month = base.month
-    if day < base.day:
-        year, next_month = (base.year + 1, 1) if month == 12 else (base.year, month + 1)
-        if end is None or (year, next_month, day) <= (end.year, end.month, end.day):
-            month = next_month
+    _, month = _month_of_day(day, base, end)
     return f"{_RU_MONTHS[month]} {day:02d}"
 
 
@@ -115,7 +128,8 @@ def parse_notam_windows(
     * ``SEP 26 BTN 1343-1721  27 BTN 1436-1707`` (interleaved: each day carries
       its own window on one line)
     * ``20 DEC TO 26 DEC 2108 - 2330 DAILY`` (explicit ``DD MON TO DD MON``
-      range; every day in it gets the window, across month/year ends)
+      range; every day in it gets the window, across month/year ends). Each
+      date may carry a year: ``21 DEC 26 TO 22 DEC 26``
     * ``2245-0241`` (bare window, whole period) -> ``22:45 - 02:41``
 
     Returns an empty list when nothing parseable is found (caller falls back
@@ -161,7 +175,7 @@ def parse_notam_windows(
         # behave exactly as before.
         for group in _split_day_window_groups(seg_clean):
             parsed_month, day_specs, wins = _parse_segment(
-                group, current_month, base.year if base is not None else None
+                group, current_month, base, end
             )
             if parsed_month is not None:
                 current_month = parsed_month
@@ -190,7 +204,8 @@ def _split_day_window_groups(seg: str) -> list[str]:
     These must be split so each day pairs only with the window that follows it.
     The split point is a window (``HHMM-HHMM`` / ``HHMM/HHMM``) that is followed
     by another day token (a bare 1-2 digit day or a month name), which signals
-    the start of a new group.
+    the start of a new group. An ``AND`` before that day is dropped; one between
+    two windows (``28 0800-1000 AND 1200-1400``) does not split them.
 
     Segments in the shared-window shape are left intact, e.g.::
 
@@ -208,37 +223,49 @@ def _split_day_window_groups(seg: str) -> list[str]:
     # new day token (1-2 digit day or a month name). The window itself stays
     # with the group that precedes it.
     window = r"\d{4}\s*[-/]\s*\d{4}"
-    day_token = r"(?:\d{1,2}\b|[A-Za-z]{3,9}\b)"
+    day_token = rf"(?:\d{{1,2}}|{'|'.join(_MONTH_TOKENS)})\b"
     marked = re.sub(
-        rf"({window})(\s+)(?={day_token})",
+        rf"({window})\s+(?:AND\s+)?(?={day_token})",
         r"\1\n",
         seg,
+        flags=re.IGNORECASE,
     )
     groups = [g.strip() for g in marked.split("\n") if g.strip()]
     return groups or [seg]
 
 
-# ``DD MON TO DD MON`` range, e.g. ``20 DEC TO 26 DEC`` (A0119/26, FIMM).
+# ``DD MON [YY] TO DD MON [YY]`` range, e.g. ``20 DEC TO 26 DEC`` (A0119/26,
+# FIMM) or ``21 DEC 26 TO 22 DEC 26`` (A0120/26).
 _TO_RANGE_RE = re.compile(
-    r"(\d{1,2})\s+([A-Z]{3,9})\s+TO\s+(\d{1,2})\s+([A-Z]{3,9})", re.IGNORECASE
+    r"(\d{1,2})\s+([A-Z]{3,9})(?:\s+(\d{4}|\d{2}))?\s+TO\s+"
+    r"(\d{1,2})\s+([A-Z]{3,9})(?:\s+(\d{4}|\d{2}))?",
+    re.IGNORECASE,
 )
+
+# Longer ranges are misread text.
+_MAX_RANGE_DAYS = 366
 
 
 def _expand_to_range(
-    d1: int, m1: int, d2: int, m2: int, year: int | None
+    d1: int, m1: int, d2: int, m2: int, y1: int | None = None, y2: int | None = None
 ) -> list[tuple[int, int]]:
     """Expand ``d1/m1 .. d2/m2`` (inclusive) into ``(day, month)`` pairs.
 
-    Uses real month lengths. ``year`` (from field B) anchors the start; the end
-    rolls into the next year when its month is earlier (``30 DEC TO 02 JAN``).
-    Without a year a non-leap reference year is used. Returns an empty list
-    for an invalid date.
+    Uses real month lengths. A missing year follows from the other one: the end
+    is in the next year when its month is earlier (``30 DEC TO 02 JAN``).
+    Without either a non-leap reference year is used. Returns an empty list
+    for an invalid date or range.
     """
-    y1 = year if year is not None else 2001
-    y2 = y1 + 1 if (m2, d2) < (m1, d1) else y1
+    rolls = (m2, d2) < (m1, d1)
+    if y1 is None:
+        y1 = y2 - rolls if y2 is not None else 2001
+    if y2 is None:
+        y2 = y1 + rolls
     try:
         day, last = date(y1, m1, d1), date(y2, m2, d2)
     except ValueError:
+        return []
+    if (last - day).days > _MAX_RANGE_DAYS:
         return []
     out: list[tuple[int, int]] = []
     while day <= last:
@@ -247,7 +274,12 @@ def _expand_to_range(
     return out
 
 
-def _parse_segment(seg: str, current_month: int | None, year: int | None = None):
+def _parse_segment(
+    seg: str,
+    current_month: int | None,
+    base: datetime | None = None,
+    end: datetime | None = None,
+):
     """Parse one schedule segment into (month, day_specs, windows).
 
     Handles the FAA multi-day layout where several day tokens and day-ranges
@@ -289,11 +321,12 @@ def _parse_segment(seg: str, current_month: int | None, year: int | None = None)
     m_to = _TO_RANGE_RE.fullmatch(day_part)
     if m_to:
         m1 = _MONTH_TOKENS.get(m_to.group(2).upper())
-        m2 = _MONTH_TOKENS.get(m_to.group(4).upper())
+        m2 = _MONTH_TOKENS.get(m_to.group(5).upper())
         if m1 is not None and m2 is not None:
-            specs = _expand_to_range(
-                int(m_to.group(1)), m1, int(m_to.group(3)), m2, year
-            )
+            y1, y2 = (int(y) % 100 + 2000 if y else None for y in m_to.group(3, 6))
+            if y1 is None and y2 is None:
+                y1 = _year_of_month(m1, base)
+            specs = _expand_to_range(int(m_to.group(1)), m1, int(m_to.group(4)), m2, y1, y2)
             if specs:
                 return m2, specs, windows
 
@@ -327,7 +360,7 @@ def _parse_segment(seg: str, current_month: int | None, year: int | None = None)
             if i + 1 < len(tokens) and re.fullmatch(r"\d{1,2}", tokens[i + 1]):
                 d2 = int(tokens[i + 1])
                 i += 1
-            _emit_cross_month(day_specs, d1, month, d2, m2)
+            day_specs.extend(_cross_month_days(d1, month, d2, m2, base))
             month = m2
             last_month_seen = m2
             i += 1
@@ -337,13 +370,13 @@ def _parse_segment(seg: str, current_month: int | None, year: int | None = None)
         m_rng = re.fullmatch(r"(\d{1,2})-(\d{1,2})", tok)
         if m_rng:
             d1, d2 = int(m_rng.group(1)), int(m_rng.group(2))
-            if 1 <= d1 <= 31 and 1 <= d2 <= 31:
-                for d in _expand_day_range(d1, d2):
-                    # A wrap (e.g. 30-02) rolls into the next month.
-                    mo = month
-                    if mo is not None and d < d1:
-                        mo = mo + 1 if mo < 12 else 1
-                    day_specs.append((d, mo))
+            if 1 <= d1 <= d2 <= 31:
+                day_specs.extend((d, month) for d in range(d1, d2 + 1))
+            elif 1 <= d1 <= 31 and 1 <= d2 <= 31:
+                # A wrap (e.g. 30-02) rolls into the next month.
+                day_specs.extend(_wrapped_days(d1, d2, month, base, end))
+                if month is not None:
+                    month = last_month_seen = month % 12 + 1
             i += 1
             continue
 
@@ -356,23 +389,38 @@ def _parse_segment(seg: str, current_month: int | None, year: int | None = None)
     return last_month_seen if last_month_seen is not None else month, day_specs, windows
 
 
-def _emit_cross_month(day_specs, d1: int, m1: int | None, d2: int | None, m2: int) -> None:
-    """Append days for a range that crosses a month boundary (``DD-MON DD``).
+def _cross_month_days(
+    d1: int, m1: int | None, d2: int | None, m2: int, base: datetime | None
+) -> list[tuple[int, int | None]]:
+    """The days of a ``DD-MON DD`` range (``26-OCT 02``), both ends included.
 
-    ``d1`` is in month ``m1`` (the running month) and the range runs up to
-    ``d2`` in month ``m2``. When ``d2`` is unknown only the start day is added.
+    ``d1`` is in the running month ``m1``; when no month was named yet, it is
+    ``m2`` or the month before, whichever makes a range. Without ``d2`` only
+    the start day is known.
     """
-    day_specs.append((d1, m1))
     if d2 is None:
-        return
-    # Fill the tail of the first month (d1+1 .. up to 31) then the start of the
-    # second month (1 .. d2). We don't know the exact length of month m1, so we
-    # stop the first-month fill once we would exceed a plausible month end; the
-    # de-duplication downstream tolerates a spurious 31 only when it is a real
-    # calendar day, which _day_label renders verbatim. To stay safe we only
-    # bridge directly to the second month's days.
-    for d in range(1, d2 + 1):
-        day_specs.append((d, m2))
+        return [(d1, m1)]
+    if m1 is None:
+        m1 = m2 if d1 <= d2 else (m2 - 1 or 12)
+    days = _expand_to_range(d1, m1, d2, m2, _year_of_month(m1, base))
+    return days or [(d1, m1), (d2, m2)]
+
+
+def _wrapped_days(
+    d1: int, d2: int, month: int | None, base: datetime | None, end: datetime | None
+) -> list[tuple[int, int | None]]:
+    """The days of a ``DD-DD`` range that runs into the next month (``29-02``)."""
+    if month is not None:
+        year = _year_of_month(month, base) or 2001
+    elif base is not None:
+        year, month = _month_of_day(d1, base, end)
+    else:
+        # Neither month nor year is known, so the month's length isn't either.
+        return [(d, None) for d in (*range(d1, 32), *range(1, d2 + 1))]
+    last = calendar.monthrange(year, month)[1]
+    return [(d, month) for d in range(d1, last + 1)] + [
+        (d, month % 12 + 1) for d in range(1, d2 + 1)
+    ]
 
 
 def _windows_in(rest: str) -> list[str]:
@@ -415,10 +463,10 @@ def _format_entries(
         elif daily and base is not None and end is not None:
             # Expand the daily window across every active day of the B..C
             # period, one line per day.
-            for day_dt in _iter_days(base, end):
-                label = f"{_RU_MONTHS[day_dt.month]} {day_dt.day:02d}"
-                for w in wins:
-                    lines.append(f"{label}, {w}")
+            daily_windows = [(day, w) for day in _iter_days(base, end) for w in wins]
+            active = [dw for dw in daily_windows if _is_active(*dw, base, end)]
+            for day_dt, w in active or daily_windows:
+                lines.append(f"{_RU_MONTHS[day_dt.month]} {day_dt.day:02d}, {w}")
         else:  # plain
             prefix = "Ежедневно " if daily else ""
             for w in wins:
@@ -434,6 +482,20 @@ def _format_entries(
     return unique
 
 
+def _is_active(day: datetime, window: str, base: datetime, end: datetime) -> bool:
+    """Whether the ``HH:MM - HH:MM`` window of ``day`` overlaps the NOTAM's period.
+
+    A nightly window has no turn on the last date when the NOTAM ends in the
+    morning, nor on the first one when it was over before the start.
+    """
+    opens, closes = (
+        day + timedelta(hours=int(t[:2]), minutes=int(t[3:])) for t in window.split(" - ")
+    )
+    if closes <= opens:
+        closes += timedelta(days=1)
+    return opens < end.replace(tzinfo=None) and closes > base.replace(tzinfo=None)
+
+
 def _iter_days(start: datetime, end: datetime):
     """Yield one ``datetime`` per calendar day from ``start`` to ``end``.
 
@@ -446,20 +508,6 @@ def _iter_days(start: datetime, end: datetime):
     while day <= last:
         yield datetime(day.year, day.month, day.day)
         day += timedelta(days=1)
-
-
-def _expand_day_range(d1: int, d2: int) -> list[int]:
-    """Expand a ``DD-DD`` day range into individual day numbers.
-
-    Handles a range that wraps across a month boundary (e.g. 30-02) by
-    continuing to count up until the end day is reached again.
-    """
-    if d1 <= d2:
-        return list(range(d1, d2 + 1))
-    # Wraps into the next month: 30, 31, then 01..d2. We don't know the source
-    # month length here, so include 31 as an upper bound; _day_label rolls the
-    # month over for days smaller than the base day.
-    return list(range(d1, 32)) + list(range(1, d2 + 1))
 
 
 # --- E-field activation-date extraction ---------------------------------
