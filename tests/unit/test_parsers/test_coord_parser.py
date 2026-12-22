@@ -189,3 +189,40 @@ def test_chain_continuation_lines_stay_one_area():
         "AREA BOUNDED BY 1500N06500W\nTO 1600N06600W\nTHEN 1600N06500W"
     )
     assert len(groups) == 1 and len(groups[0]) == 3
+
+
+# E field of B6082/26 (Mexico FIR): the text wraps between the latitude and
+# the longitude of a pair, so lines start with a bare "10435W".
+MEXICO_WRAPPED_PAIRS = """DANGEROUS AREA FOR REENTRY OF ROCKET LAUNCH, SPACEX STARSHIP FLT-16
+   LATERAL LIMIT AREA FORMED BY THE UNION OF THE FLW POINTS:
+
+    AREA MX4:
+   2930N 10836W- 2951N 10834W - 2930N 10606W - 2923N 10541W - 2911N
+   10435W - 2900N 10337W - 2846N 10225W - 2832N 10132W - 2820N 10052W -
+   2804N 10001W - 2749N 09952W - 2758N 10017W - 2808N 10059W - 2820N
+   10203W - 2838N 10327W - 2900N 10523W - 2904N 10536W - 2913N 10630W -
+   2930N 10836W
+   FIR MEXICO (MMFR)"""
+
+
+def test_pairs_wrapped_across_lines_stay_one_area():
+    from src.parsers.coord_parser import parse_coord_groups_from_text
+
+    groups = parse_coord_groups_from_text(MEXICO_WRAPPED_PAIRS)
+
+    assert [len(g) for g in groups] == [19]
+    assert groups[0][4] == pytest.approx((29 + 11 / 60, -(104 + 35 / 60)))
+    assert groups[0][13] == pytest.approx((28 + 20 / 60, -(102 + 3 / 60)))
+    assert groups[0][0] == groups[0][-1]
+
+
+def test_wrapped_longitude_alone_on_last_line_is_kept():
+    """B6081/26 ends with a line holding only the last longitude."""
+    from src.parsers.coord_parser import parse_coord_groups_from_text
+
+    groups = parse_coord_groups_from_text(
+        "AREA MX6:\n2555N 09712W - 2600N 09700W - 2600N 09625W - 2558N 09629W - 2555N\n"
+        "   09712W\n   FIR MEXICO (MMFR)"
+    )
+    assert [len(g) for g in groups] == [5]
+    assert groups[0][0] == groups[0][-1]
