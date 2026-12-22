@@ -48,14 +48,15 @@ def _uid_order(item: dict) -> tuple[int, str]:
     return (len(uid), uid)
 
 
-def _merge(members: list[dict]) -> dict:
+def _merge(members: list[dict], partial: bool = False) -> dict:
     """One notice from items sharing a description, lowest MSI_UID first.
 
     An area crossing the 180° meridian is filed as two items, each holding
     part of the polygon (vertices near the meridian are left out, so the
     halves do not meet) and the full outline in its text. Such a notice is
     drawn from the outline in the text when it lists at least three vertices,
-    otherwise from both geometries.
+    otherwise from both geometries. With *partial* (a layer file failed) a
+    lone item may be such a half and is drawn from its outline too.
     """
     members = sorted(members, key=_uid_order)
     first = members[0]
@@ -74,14 +75,20 @@ def _merge(members: list[dict]) -> dict:
         "begin_at": min(begins) if begins else "",
         "end_at": max(ends) if ends else "",
         "modified_at": max(modified) if modified else "",
-        "areas": _merged_areas(members),
+        "areas": _merged_areas(members, partial),
     }
 
 
-def _merged_areas(members: list[dict]) -> list[dict]:
-    outline = members[0].get("outline") or []
-    if len(members) > 1 and len(outline) >= 3:
-        return [{"label": "", "coords": outline}]
+def _outline_areas(item: dict) -> list[dict]:
+    """The area whose vertices the item's text lists; empty with fewer than three."""
+    outline = item.get("outline") or []
+    return [{"label": "", "coords": outline}] if len(outline) >= 3 else []
+
+
+def _merged_areas(members: list[dict], partial: bool) -> list[dict]:
+    outline = _outline_areas(members[0])
+    if outline and (len(members) > 1 or partial and members[0].get("areas")):
+        return outline
     return [area for item in members for area in item.get("areas") or []]
 
 
@@ -96,14 +103,59 @@ def _wanted(item: dict) -> bool:
     return bool(item.get("starship")) and (item.get("waterway") or "").upper() not in skipped
 
 
-def _starship_notices(items: list[dict]) -> list[dict]:
+def _starship_notices(items: list[dict], partial: bool = False) -> list[dict]:
     """The Starship items as notices, oldest (lowest MSI_UID) first."""
     groups: dict[str, list[dict]] = {}
     for item in items:
         if _wanted(item):
             groups.setdefault(item.get("description") or item["msi_uid"], []).append(item)
-    notices = [_merge(members) for members in groups.values()]
+    notices = [_merge(members, partial) for members in groups.values()]
     return sorted(notices, key=lambda n: _uid_order({"msi_uid": n["msi_uids"][0]}))
+
+
+def _same_text(a: dict, b: dict) -> bool:
+    """Whether two records are the same notice, whatever items and areas they hold."""
+    return bool(a.get("description")) and all(
+        (a.get(key) or None) == (b.get(key) or None)
+        for key in ("description", "windows", "begin_at", "end_at")
+    )
+
+
+def _without_known(notices: list[dict]) -> list[dict]:
+    """*notices* fetched while a layer file failed, without the stored ones.
+
+    A notice split across files would look changed with half of its items, and
+    again once the file is back. New and edited notices are kept, so a file
+    that stays broken does not hold them back.
+    """
+    stored = uscg_lnm_notices.stored(config.DB_PATH)
+    return [
+        n for n in notices
+        if not any(_same_text(n, s) or set(n["msi_uids"]) < set(s["msi_uids"]) for s in stored)
+    ]
+
+
+def _complete_partial(notices: list[dict]) -> None:
+    """Update the notices first stored while a layer file failed, without a post.
+
+    Such a notice was posted with the full outline of its text; now that every
+    file is back, only its items (and so maybe its key) or geometry differ.
+    """
+    stored = uscg_lnm_notices.stored(config.DB_PATH)
+    keys = {s["notice_key"] for s in stored}
+    for notice in notices:
+        outline = _outline_areas(notice)
+        for row in stored:
+            if not _same_text(notice, row):
+                continue
+            ids, stored_ids = set(notice["msi_uids"]), set(row["msi_uids"])
+            grown = stored_ids < ids and (
+                row["notice_key"] == notice["notice_key"] or notice["notice_key"] not in keys
+            )
+            redrawn = stored_ids == ids and row["areas"] == outline != notice["areas"]
+            if grown or redrawn:
+                uscg_lnm_notices.replace(row["notice_key"], notice, config.DB_PATH)
+                break
 
 
 def _save_uscg_lnm_notices(notices: list[dict]) -> list[str]:
@@ -139,8 +191,13 @@ async def process_uscg_lnm_notices(chat_list: list[str]) -> None:
     """Fetch the NAVCEN Space Operations layers and post new or changed Starship items."""
     logger.info("Refreshing USCG Local Notices to Mariners needing a post")
     try:
-        items, _ = await asyncio.to_thread(_fetch_items)
-        _save_uscg_lnm_notices(_starship_notices(items))
+        items, failed = await asyncio.to_thread(_fetch_items)
+        notices = _starship_notices(items, partial=bool(failed))
+        if failed:
+            notices = _without_known(notices)
+        else:
+            _complete_partial(notices)
+        _save_uscg_lnm_notices(notices)
     except Exception:
         logger.exception("Failed to fetch and parse USCG LNM layers")
 

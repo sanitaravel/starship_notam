@@ -268,3 +268,59 @@ def test_prefill_script_reports_failure(lnm_env):
     set_layers(None)
 
     assert prefill_uscg_lnm.main([]) == 1
+
+
+@pytest.mark.parametrize("half", [0, 1])
+async def test_failed_layer_does_not_repost_half_of_a_split_notice(lnm_env, half):
+    sent, _, set_layers = lnm_env
+    first, second = _split_pair()
+    set_layers([first], [second])
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+
+    set_layers(*(None if i == half else [item] for i, item in enumerate((first, second))))
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+    set_layers([first], [second])
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("missing", [0, 1])
+async def test_split_notice_first_seen_during_a_failure_is_posted_once(lnm_env, missing):
+    sent, _, set_layers = lnm_env
+    pair = _split_pair()
+    set_layers(*(None if i == missing else [item] for i, item in enumerate(pair)))
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+    assert len(sent) == 1
+
+    # The other half alone, the whole notice, and the whole notice again.
+    set_layers(*([item] if i == missing else None for i, item in enumerate(pair)))
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+    for _ in range(2):
+        set_layers(*([item] for item in pair))
+        await uscg_lnm.process_uscg_lnm_notices(["chat"])
+    assert len(sent) == 1
+    (row,) = uscg_lnm_notices.stored(config.DB_PATH)
+    assert row["notice_key"] == "LNM 59523"
+    assert row["msi_uids"] == ["59523", "59524"]
+
+    # A real change is still announced.
+    set_layers(*([{**item, "end_at": "2027-01-12T23:59:59Z"}] for item in pair))
+    await uscg_lnm.process_uscg_lnm_notices(["chat"])
+    assert len(sent) == 2
+    assert "обновлено" in sent[1][1]
+
+
+def test_lone_half_is_drawn_from_the_text_outline_during_a_failure():
+    [half] = uscg_lnm._starship_notices([_item()], partial=True)
+
+    assert half["areas"] == [{"label": "", "coords": OUTLINE}]
+
+
+async def test_complete_single_item_is_not_reposted_around_a_failure(lnm_env):
+    sent, _, set_layers = lnm_env
+    for layers in ((None, [_item()]), ([], [_item()]), (None, [_item()]), ([], [_item()])):
+        set_layers(*layers)
+        await uscg_lnm.process_uscg_lnm_notices(["chat"])
+
+    assert len(sent) == 1

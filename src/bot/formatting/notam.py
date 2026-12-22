@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 
 from src.bot.formatting._common import TAG_COMMON, hashtag_line
+from src.parsers.notam_parser import notam_number
 from src.parsers.notam_time import parse_notam_time
 from src.parsers.schedule import parse_notam_windows_with_dates
 
@@ -32,8 +33,7 @@ def build_notam_caption(name: str, parsed: dict) -> str:
     """Build an HTML caption for a NOTAM image from a parsed NOTAM dict."""
     parts = []
     parts.append('<b>Новый NOTAM</b>')
-    # Stored names use '_' in place of '/' (A0669_26 -> A0669/26).
-    display_name = str(name or '').replace('_', '/')
+    display_name = notam_number(name)
     parts.append(f"<b>Код NOTAM:</b> {html.escape(display_name)}")
 
     def _fmt_dt(s):

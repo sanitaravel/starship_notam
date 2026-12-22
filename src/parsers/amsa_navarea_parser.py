@@ -30,6 +30,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from src.core.logging import logger
+from src.parsers.day_list import parse_days
 
 _NUMBER = re.compile(r"^NAVAREA\s+X\s+(\d{1,4}/\d{2})\b", re.IGNORECASE)
 
@@ -51,7 +52,6 @@ _WINDOW = re.compile(
     r"(\d{4})\s*UTC\s+AND\s+(\d{4})\s*UTC\s+ON\s+(.+?)(?=\d{4}\s*UTC\s+AND\b|$)",
     re.IGNORECASE,
 )
-_DAYS = re.compile(r"(\d{1,2})(?:\s+TO\s+(\d{1,2}))?\s+([A-Z]{3})\s+(\d{4})", re.IGNORECASE)
 
 _MONTHS = {
     m: i
@@ -111,20 +111,12 @@ def _windows(text: str) -> list[list[str]]:
     windows = []
     for m in _WINDOW.finditer(text):
         start_hhmm, end_hhmm, dates = m.groups()
-        for d in _DAYS.finditer(dates):
-            first, last, month, year = d.groups()
-            try:
-                day = datetime(int(year), _MONTHS[month.upper()], int(first), tzinfo=timezone.utc)
-                stop = day.replace(day=int(last)) if last else day
-            except (KeyError, ValueError):
-                continue
-            while day <= stop:
-                start = day + timedelta(hours=int(start_hhmm[:2]), minutes=int(start_hhmm[2:]))
-                end = day + timedelta(hours=int(end_hhmm[:2]), minutes=int(end_hhmm[2:]))
-                if end <= start:
-                    end += timedelta(days=1)
-                windows.append([start.strftime(_FMT), end.strftime(_FMT)])
-                day += timedelta(days=1)
+        for day in parse_days(dates):
+            start = day + timedelta(hours=int(start_hhmm[:2]), minutes=int(start_hhmm[2:]))
+            end = day + timedelta(hours=int(end_hhmm[:2]), minutes=int(end_hhmm[2:]))
+            if end <= start:
+                end += timedelta(days=1)
+            windows.append([start.strftime(_FMT), end.strftime(_FMT)])
     return windows
 
 

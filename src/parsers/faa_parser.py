@@ -13,6 +13,29 @@ import re
 from bs4 import BeautifulSoup
 
 
+def _join_windows(first: str | None, second: str | None) -> str | None:
+    """Both windows as ``"a; b"``; an empty or repeated one is left out."""
+    windows = first.split("; ") if first else []
+    if second and second not in windows:
+        windows.append(second)
+    return "; ".join(windows) or None
+
+
+def _merge_same_mission(launches: list[dict]) -> list[dict]:
+    """Join the entries of a mission that is listed more than once.
+
+    Activities are stored by mission, so two entries with different windows
+    would overwrite each other and be posted again on every fetch.
+    """
+    merged: dict[str, dict] = {}
+    for launch in launches:
+        known = merged.setdefault(launch["mission"], launch)
+        if known is not launch:
+            for key in ("primary_window", "backup_window"):
+                known[key] = _join_windows(known[key], launch[key])
+    return list(merged.values())
+
+
 def parse_faa_advisory_html(html: str) -> list[dict]:
     """Parse FAA advisory HTML and return a list of launch dictionaries.
 
@@ -25,7 +48,8 @@ def parse_faa_advisory_html(html: str) -> list[dict]:
     -------
     list[dict]
         Each dict contains keys: ``mission`` (str), ``primary_window``
-        (str | None), and ``backup_window`` (str | None).
+        (str | None), and ``backup_window`` (str | None). A mission listed
+        more than once is one dict with its windows joined by ``"; "``.
     """
     soup = BeautifulSoup(html, "html.parser")
     text = soup.get_text("\n")
@@ -87,4 +111,4 @@ def parse_faa_advisory_html(html: str) -> list[dict]:
     if current:
         launches.append(current)
 
-    return launches
+    return _merge_same_mission(launches)

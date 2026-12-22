@@ -289,3 +289,22 @@ def test_formatter_shows_requested_operation_period(dates, expected):
     else:
         assert expected in out.split("\n\n")
     assert "23.11.2026" not in out
+
+
+def test_long_free_text_is_cut_to_the_telegram_limit():
+    from src.bot.formatting import format_fcc_els_application
+
+    message = format_fcc_els_application({
+        "file_number": "0001-EX-ST-2026",
+        "current_detail_url": "/oetcf/els/reports/STA_Print.cfm?a=1&b=2",
+        "detail_json": {
+            "Please explain the purpose of operation": "Short purpose",
+            "Explanation": "R&D <test> 🚀 " * 1000,
+        },
+    })
+
+    assert len(message.encode("utf-16-le")) // 2 <= 4096
+    assert len(message) > 3500
+    assert "Short purpose" in message
+    assert "…</blockquote>" in message
+    assert message.endswith("#FCC #Заявка")

@@ -7,6 +7,8 @@ richer parser cannot silently change them.
 """
 from datetime import datetime, timezone
 
+import pytest
+
 from src.parsers.schedule import parse_notam_windows
 
 # NOTAM start (field B) 2609282107 -> 2026-09-28 21:07 UTC.
@@ -189,3 +191,83 @@ def test_day_before_start_day_rolls_into_next_month_within_the_period():
         datetime(2027, 1, 2, 22, 29),
     )
     assert lines == ["Декабрь 30, 19:19 - 22:29", "Январь 02, 19:19 - 22:29"]
+
+
+def _days(month, first, last, window):
+    return [f"{month} {day:02d}, {window}" for day in range(first, last + 1)]
+
+
+def test_range_with_years():
+    """A0120/26 (FIMM): the year after the month is not a day."""
+    d = "21 DEC 26 TO 22 DEC 26 2108-2330 DAILY \n04 JAN 27 TO 07 JAN 27 2108-2330 DAILY"
+    start, end = datetime(2026, 12, 21, 21, 8), datetime(2027, 1, 7, 23, 30)
+
+    assert parse_notam_windows(d, start, end) == [
+        *_days("Декабрь", 21, 22, "21:08 - 23:30"),
+        *_days("Январь", 4, 7, "21:08 - 23:30"),
+    ]
+
+
+@pytest.mark.parametrize("d", ["30 DEC 26 TO 02 JAN 27 1200-1400", "30 DEC TO 02 JAN 27 1200-1400"])
+def test_range_with_years_across_new_year(d):
+    assert parse_notam_windows(d, datetime(2026, 12, 30, 12), datetime(2027, 1, 2, 14)) == [
+        *_days("Декабрь", 30, 31, "12:00 - 14:00"),
+        *_days("Январь", 1, 2, "12:00 - 14:00"),
+    ]
+
+
+@pytest.mark.parametrize("d", ["SEP 26-OCT 02 BTN 1200-1400", "26-OCT 02 BTN 1200-1400"])
+def test_range_across_a_month_end_lists_every_day(d):
+    assert parse_notam_windows(d, datetime(2026, 9, 26), datetime(2026, 10, 2, 14)) == [
+        *_days("Сентябрь", 26, 30, "12:00 - 14:00"),
+        *_days("Октябрь", 1, 2, "12:00 - 14:00"),
+    ]
+
+
+def test_range_repeating_the_same_month():
+    assert parse_notam_windows(
+        "OCT 03-OCT 05 1200-1400", datetime(2026, 10, 3), datetime(2026, 10, 5, 14)
+    ) == _days("Октябрь", 3, 5, "12:00 - 14:00")
+
+
+@pytest.mark.parametrize(
+    "d, base, month1, last_day, month2",
+    [
+        ("29-02 1200-1400", datetime(2026, 9, 29, 12), "Сентябрь", 30, "Октябрь"),
+        ("SEP 29-02 1200-1400", datetime(2026, 9, 1), "Сентябрь", 30, "Октябрь"),
+        ("29-02 1200-1400", datetime(2026, 9, 1), "Сентябрь", 30, "Октябрь"),
+        ("29-02 1200-1400", datetime(2026, 12, 29), "Декабрь", 31, "Январь"),
+        ("FEB 29-02 1200-1400", datetime(2027, 12, 1), "Февраль", 29, "Март"),
+    ],
+)
+def test_day_range_uses_the_real_month_length(d, base, month1, last_day, month2):
+    end = datetime(base.year + 1, 12, 31)
+
+    assert parse_notam_windows(d, base, end) == [
+        *_days(month1, 29, last_day, "12:00 - 14:00"),
+        *_days(month2, 1, 2, "12:00 - 14:00"),
+    ]
+
+
+def test_windows_joined_by_and_share_the_day():
+    start, end = datetime(2026, 9, 28, 8), datetime(2026, 9, 29, 14)
+
+    assert parse_notam_windows("28 0800-1000 AND 1200-1400", start, end) == [
+        "Сентябрь 28, 08:00 - 10:00",
+        "Сентябрь 28, 12:00 - 14:00",
+    ]
+    assert parse_notam_windows("28 0800-1000 AND 29 1200-1400", start, end) == [
+        "Сентябрь 28, 08:00 - 10:00",
+        "Сентябрь 29, 12:00 - 14:00",
+    ]
+
+
+def test_daily_windows_stay_inside_the_period():
+    # The last night starts on December 2: on the 3rd the NOTAM ends at 00:56.
+    assert parse_notam_windows(
+        "DAILY 2200-0056", datetime(2026, 12, 1, 22), datetime(2026, 12, 3, 0, 56)
+    ) == _days("Декабрь", 1, 2, "22:00 - 00:56")
+    # The first day's window was over before the NOTAM took effect.
+    assert parse_notam_windows(
+        "DAILY 0100-0300", datetime(2026, 12, 1, 22), datetime(2026, 12, 3, 3)
+    ) == _days("Декабрь", 2, 3, "01:00 - 03:00")

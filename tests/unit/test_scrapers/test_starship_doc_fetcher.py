@@ -189,3 +189,18 @@ def test_missing_last_modified_gives_empty_published_at(online):
     (episode,) = starship_documentary_fetcher.fetch_after(0)
 
     assert episode["published_at"] == ""
+
+
+def test_fetch_episodes_probes_exactly_the_given_numbers(online):
+    online.numbers = {2, 5}
+
+    episodes = starship_documentary_fetcher.fetch_episodes([2, 3])
+
+    assert [e["episode"] for e in episodes] == [2]
+    assert online.calls == [2, 3]
+
+
+def test_fetch_episodes_fails_on_a_server_error(online):
+    online.overrides = {2: FakeResponse(500, "oops")}
+
+    assert starship_documentary_fetcher.fetch_episodes([2]) is None

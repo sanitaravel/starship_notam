@@ -10,7 +10,7 @@ resume probing.
 This module imports only from ``src.data`` and ``src.core``.
 """
 
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from src.data.connection import get_connection, transaction
 from src.data.repository import PostedItemRepository
@@ -40,6 +40,13 @@ class StarshipDocRepository(PostedItemRepository):
             cur.execute(f"SELECT MAX(episode) AS n FROM {self.table}")
             row = cur.fetchone()
         return int(row["n"] or 0) if row else 0
+
+    def missing_episodes(self, db_path: Optional[str] = None) -> List[int]:
+        """Return the numbers below the latest episode that are not stored."""
+        with transaction(get_connection(db_path)) as cur:
+            cur.execute(f"SELECT episode FROM {self.table}")
+            stored = {int(row["episode"]) for row in cur.fetchall()}
+        return [n for n in range(1, max(stored, default=0)) if n not in stored]
 
 
 starship_documentaries = StarshipDocRepository()

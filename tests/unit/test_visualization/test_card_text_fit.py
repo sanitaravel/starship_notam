@@ -7,6 +7,7 @@ line past the bottom edge and pushed the active windows off the card.
 
 from __future__ import annotations
 
+import pytest
 from PIL import Image, ImageDraw
 
 from src.parsers import parse_notam
@@ -83,3 +84,30 @@ def test_long_details_are_cut_to_fit_with_an_ellipsis(monkeypatch):
     detail_lines = [t for _, t in drawn if "2118N08600W" in t]
     assert detail_lines[-1].endswith("…")
     assert any(t.startswith("Январь 07") for _, t in drawn)
+
+
+def test_long_list_of_windows_is_cut_to_fit(monkeypatch):
+    parsed = {
+        "B": "2612010000", "C": "2612250300", "D": "DAILY 0100-0300",
+        "E": A4607, "Q": {"location": "KZHU", "upper": "999"},
+    }
+    card = notam_from_db_row("A1_26", parsed)
+    assert len(card["windows"]) == 25
+
+    drawn = _drawn_text(monkeypatch, card)
+
+    assert all(y + 24 <= CANVAS_H - PADDING for y, _ in drawn), max(drawn)
+    shown = [t for _, t in drawn if t.startswith("Декабрь")]
+    assert len(shown) >= 7
+    assert any(t == f"… и ещё {25 - len(shown)}" for _, t in drawn)
+
+
+def test_card_number_hides_the_location_suffix():
+    assert notam_from_db_row("A0001_26@TTZP", {"E": "X"})["number"] == "A0001/26"
+
+
+@pytest.mark.parametrize("top", ["999", "UNL"])
+def test_unlimited_height(monkeypatch, top):
+    card = {"number": "12/423", "details": "X", "top": top, "coords": None}
+
+    assert any(t == "Высота: Неограниченно" for _, t in _drawn_text(monkeypatch, card))

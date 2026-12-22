@@ -154,3 +154,28 @@ async def test_notam_image_is_retried_only_where_it_failed(
     assert sent == ["a", "b"]
     assert notams.get_notams_needing_images(bot_db) == []
     assert list(tmp_path.glob("*.png")) == []
+
+
+async def test_group_upgraded_during_a_send_gets_the_item_once(chat, monkeypatch, bot_db):
+    """The transport follows the group to its new id while the send is running."""
+    group = {"chat_id": "-1", "chat_type": "group", "title": "g", "username": None}
+    telegram_chats_repo.telegram_chats.save(group, "active", db_path=bot_db)
+    plain_send = posting.send_message
+
+    async def send(chat_id, text):
+        if chat_id == "-1":
+            telegram_chats_repo.telegram_chats.migrate("-1", "-1001", bot_db)
+        return await plain_send(chat_id, text)
+
+    monkeypatch.setattr(posting, "send_message", send)
+    chat.down = {"b"}
+
+    await post(chat, {"id": 1, "text": "x"}, chats=["-1", "b"])
+    await post(chat, {"id": 1, "text": "x"}, chats=["-1", "b"])  # old id, same cycle
+    await post(chat, {"id": 1, "text": "x"}, chats=["-1001", "b"])
+    assert chat.sent == [("-1", "x")]
+
+    chat.down = set()
+    await post(chat, {"id": 1, "text": "x"}, chats=["-1001", "b"])
+    assert chat.sent == [("-1", "x"), ("b", "x")]
+    assert len(chat.marks) == 1

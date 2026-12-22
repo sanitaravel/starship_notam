@@ -11,6 +11,7 @@ This module imports only from ``src.data`` and ``src.core``.
 import json
 from typing import Dict, List, Optional
 
+from src.data.connection import get_connection, transaction
 from src.data.repository import PostedItemRepository
 
 
@@ -52,6 +53,23 @@ class FccElsApplicationRepository(PostedItemRepository):
         "telegram_message_id",
     )
     repost_on_change = True
+
+    def save(self, app: Dict, db_path: Optional[str] = None) -> str:
+        """Insert or update *app*; an empty detail page keeps the stored detail.
+
+        The FCC site sometimes serves a detail page without its fields.
+        Storing that would make the next good fetch a change, posted again.
+        """
+        if not app.get("detail"):
+            with transaction(get_connection(db_path)) as cur:
+                cur.execute(
+                    f"SELECT detail_json FROM {self.table} WHERE {self.key_col} = ?",
+                    (app.get("file_number"),),
+                )
+                row = cur.fetchone()
+            if row and not _is_empty_detail_json(row["detail_json"]):
+                app = {**app, "detail": json.loads(row["detail_json"])}
+        return super().save(app, db_path)
 
     def prepare(self, app: Dict):
         detail_json = json.dumps(

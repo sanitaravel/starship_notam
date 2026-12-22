@@ -9,6 +9,7 @@ from src.bot.formatting._common import (
     coerce_json,
     fmt_utc,
     hashtag_line,
+    labelled,
 )
 
 
@@ -47,6 +48,8 @@ def format_road_alert(alert: dict) -> str:
         parts.append(
             f"<b>Время:</b> {html.escape(fmt_utc(alert['start_utc']))} – {html.escape(fmt_utc(alert['end_utc']))}"
         )
+    elif alert.get("raw_date"):
+        parts.append(f"<b>Время:</b> {html.escape(str(alert['raw_date']))}")
 
     parts.append(hashtag_line(*_TAGS_ROAD))
 
@@ -67,24 +70,29 @@ def format_beach_alert(alert: dict) -> str:
 
     periods = coerce_json(alert.get("periods_json"), [])
 
-    primary_period = periods[0] if periods else {
-        "start_utc": alert.get("start_utc"),
-        "end_utc": alert.get("end_utc"),
-        "raw_date": alert.get("raw_date"),
-    }
-    secondary_period = periods[1] if len(periods) > 1 else None
+    if not periods:
+        periods = [{key: alert.get(key) for key in ("start_utc", "end_utc", "raw_date")}]
+
+    # A period of several days is stored as one entry per day, all with the
+    # label of the period; the first closed period is the primary one.
+    closed = [p for p in periods if not p.get("revoked")]
+    primary = [
+        p for i, p in enumerate(closed)
+        if i == 0 or (p.get("label") and p["label"] == closed[0].get("label"))
+    ]
+    groups = [
+        ("Основной период", primary),
+        ("Запасной период", [p for p in closed if p not in primary]),
+        ("Перекрытие отменено", [p for p in periods if p.get("revoked")]),
+    ]
 
     parts = []
     parts.append("<b>🏖️ Перекрытие пляжа</b>")
 
-    primary_text = period_text(primary_period)
-    if primary_text:
-        parts.append(f"<b>Основной период:</b> {primary_text}")
-
-    if secondary_period:
-        secondary_text = period_text(secondary_period)
-        if secondary_text:
-            parts.append(f"<b>Запасной период:</b> {secondary_text}")
+    for label, group in groups:
+        lines = [text for text in map(period_text, group) if text]
+        if lines:
+            parts.append(labelled(label, lines))
 
     parts.append(hashtag_line(*_TAGS_BEACH))
 

@@ -15,6 +15,15 @@ from src.parsers.notam_time import parse_notam_time
 _COORD_RE = re.compile(r'\d{4,6}[NS]\d{5,7}[EW]')
 
 
+def notam_number(name) -> str:
+    """The published number of a stored NOTAM name: ``A0669_26`` -> ``A0669/26``.
+
+    Names of NOTAMs sharing a number end in ``@`` and the location (see
+    ``data.notam_repo.save_notam``), which is not part of the number.
+    """
+    return str(name or "").strip().split("@")[0].replace("_", "/")
+
+
 def _find_fields(text: str) -> Dict[str, str]:
     # Find labels like "Q)", "A)", "B)", ... up to "G)" and capture content between them.
     # Labels may appear at line start or inline (e.g. "B) 2605152321 C) 2605220248").
@@ -228,6 +237,15 @@ def _normalize_altitude_token(token: str) -> Dict[str, Optional[str]]:
             'reference': None,
         }
 
+    if token in {'UNL', 'UNLIMITED'}:
+        return {
+            'raw': token,
+            'display': 'UNL',
+            'description': 'unlimited',
+            'units': None,
+            'reference': None,
+        }
+
     m = re.fullmatch(r'FL(?P<fl>\d{2,3})', token)
     if m:
         return {
@@ -272,8 +290,11 @@ def _parse_tfr_altitude(text: str) -> Optional[Dict[str, Any]]:
     The return value keeps the original text while exposing a flattened
     min/max representation that is easy to display and persist.
     """
+    # One- and two-digit numbers need a unit: "STLK 31-3" is a mission.
+    feet = r'(?:\d{3,5}(?:\s*FT)?|\d{1,2}\s*FT)'
     altitude_patterns = [
-        r'\b(?P<lower>SFC|GND|GROUND|FL\d{2,3}|\d{1,5}(?:\s*FT)?)\s*-\s*(?P<upper>FL\d{2,3}|\d{1,5}(?:\s*FT)?(?:\s*(?:AGL|MSL|AMSL|ASL))?)(?:\s+ONLY)?',
+        rf'\b(?P<lower>SFC|GND|GROUND|FL\d{{2,3}}|{feet})\s*-\s*'
+        rf'(?P<upper>UNL(?:IMITED)?|FL\d{{2,3}}|{feet}(?:\s*(?:AGL|MSL|AMSL|ASL))?)\b(?:\s+ONLY)?',
     ]
     for pattern in altitude_patterns:
         m = re.search(pattern, text, re.IGNORECASE)
