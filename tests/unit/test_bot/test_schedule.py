@@ -74,3 +74,15 @@ def test_sources_are_tracked_independently():
     s, _ = _make(5)
     s.mark_ran("a")
     assert s.due("b", 30)
+
+
+def test_source_started_late_in_a_slow_cycle_keeps_its_interval():
+    s, t = _make(5)
+    assert s.due("x", 10)  # decided when the cycle starts ...
+    t[0] += 3 * 60
+    s.mark_ran("x")  # ... but the source runs three minutes later
+
+    t[0] = 5 * 60
+    assert not s.due("x", 10)
+    t[0] = 10 * 60
+    assert s.due("x", 10)
