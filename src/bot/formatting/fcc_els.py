@@ -27,7 +27,9 @@ def format_fcc_els_application(app: dict) -> str:
     "purpose of operation" and the STA "Explanation" detail fields (parsed from
     ``detail_json``, which may be a dict or a JSON string), each under its own
     label. A link to the source FCC ELS application (resolved from
-    ``current_detail_url``) is appended when available. Performs no network I/O;
+    ``current_detail_url``) is appended when available. The requested period of
+    operation also comes from the detail fields; the receipt date is not shown,
+    because the linked page does not name it. Performs no network I/O;
     uses standard library only.
     """
 
@@ -55,7 +57,6 @@ def format_fcc_els_application(app: dict) -> str:
     file_number = str(app.get("file_number") or "")
     call_sign = str(app.get("call_sign") or "")
     status = str(app.get("status") or "")
-    receipt_date = fmt_date(str(app.get("receipt_date") or ""))
     status_date = fmt_date(str(app.get("status_date") or ""))
 
     parts.append(f"<b>Заявитель:</b> {html.escape(applicant_name)}")
@@ -63,12 +64,20 @@ def format_fcc_els_application(app: dict) -> str:
     if call_sign:
         parts.append(f"<b>Позывной:</b> {html.escape(call_sign)}")
     parts.append(f"<b>Статус:</b> {html.escape(status)}")
-    # "Receipt Date" is when the FCC received the application, not when the
-    # applicant got the licence.
-    parts.append(f"<b>Дата поступления в FCC:</b> {html.escape(receipt_date)}")
     parts.append(f"<b>Дата статуса:</b> {html.escape(status_date)}")
 
     detail = coerce_json(app.get("detail_json"), {})
+
+    start = fmt_date(str(detail.get("Operation Start Date") or ""))
+    end = fmt_date(str(detail.get("Operation End Date") or ""))
+    if start and end:
+        period = f"{start} – {end}"
+    elif start:
+        period = f"с {start}"
+    else:
+        period = f"до {end}" if end else ""
+    if period:
+        parts.append(f"<b>Запрошенный период работы:</b> {html.escape(period)}")
 
     # Build the expandable blockquote from the purpose-of-operation and the STA
     # explanation, each under its own bold label. Include only the fields that
