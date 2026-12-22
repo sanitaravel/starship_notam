@@ -225,7 +225,7 @@ def test_new_populated_file_numbers_are_all_post_eligible(
 def test_header_fields_and_link_render(tmp_path_factory, app):
     # Feature: fcc-els-duplicate-incomplete-post, Property 2: Preservation
     """format_fcc_els_application renders every header label — Заявитель,
-    Номер дела, Позывной, Статус, Дата поступления в FCC, Дата статуса — and the
+    Номер дела, Позывной, Статус, Дата статуса — and the
     "Открыть заявку" link (a current_detail_url is always supplied). Baseline
     behavior — Requirement 3.4."""
     rendered = format_fcc_els_application(app)
@@ -235,7 +235,6 @@ def test_header_fields_and_link_render(tmp_path_factory, app):
         "Номер дела",
         "Позывной",
         "Статус",
-        "Дата поступления в FCC",
         "Дата статуса",
     ):
         assert label in rendered, f"header label {label!r} missing (Req 3.4)"
@@ -268,7 +267,7 @@ def test_header_fields_and_link_render_concrete_example():
     assert "<b>Номер дела:</b> 1514-EX-ST-2026" in out
     assert "<b>Позывной:</b> WX2XAB" in out
     assert "<b>Статус:</b> Granted" in out
-    assert "<b>Дата поступления в FCC:</b> 01.01.2026" in out
+    assert "01.01.2026" not in out  # the receipt date is not shown
     assert "<b>Дата статуса:</b> 15.01.2026" in out
     assert (
         '<a href="https://apps.fcc.gov/oetcf/els/reports/STA_Print.cfm'
