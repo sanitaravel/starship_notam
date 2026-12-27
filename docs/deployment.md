@@ -143,6 +143,12 @@ running until a newer commit lands on `main`, then deploys that as usual.
 failed bot's output in `docker compose logs bot`, fix it on `development` and
 release again. The broken commit is skipped until then.
 
+**The log says `Attempt n/5 failed ... git fetch`.** The server could not reach
+GitHub. The script cuts off each fetch after 20 seconds and tries 5 times
+(image pulls: 3 times). One or two failed attempts are harmless; when all fail,
+the run fails and the timer tries again 5 minutes later. If that keeps
+happening, check the server's internet connection.
+
 **The log says `No image for <commit> yet` for more than 15 minutes.**
 - The CI run on `main` failed or is still running: check the Actions tab.
 - The message ends in `unauthorized` or `denied`: the GHCR package is
