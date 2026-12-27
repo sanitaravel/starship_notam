@@ -23,6 +23,12 @@ IMAGE=ghcr.io/sanitaravel/starship-notam
 HEALTH_TIMEOUT=${NOTAM_HEALTH_TIMEOUT:-900}
 HEALTH_POLL=${NOTAM_HEALTH_POLL:-15}
 KEEP_BACKUPS=10
+# New connections to GitHub sometimes time out while the next one works, so
+# network steps are retried. Seconds one fetch may take, and between attempts.
+FETCH_ATTEMPTS=5
+FETCH_TIMEOUT=${NOTAM_FETCH_TIMEOUT:-20}
+PULL_ATTEMPTS=3
+RETRY_DELAY=${NOTAM_RETRY_DELAY:-5}
 
 cd "$(dirname "$0")/.."
 STATE=deploy/.state
@@ -41,6 +47,21 @@ state() { cat "$STATE/$1" 2>/dev/null || true; }
 set_state() { printf '%s\n' "$2" >"$STATE/$1"; }
 clear_state() { rm -f "$STATE/$1"; }
 short() { printf '%s' "${1:0:12}"; }
+
+# Run a command up to $1 times; returns the last attempt's exit status.
+retry() {
+    local attempts=$1 attempt=1 status
+    shift
+    while true; do
+        status=0
+        "$@" || status=$?
+        [ "$status" -ne 0 ] || return 0
+        log "Attempt $attempt/$attempts failed (exit status $status): $*"
+        [ "$attempt" -lt "$attempts" ] || return "$status"
+        attempt=$((attempt + 1))
+        sleep "$RETRY_DELAY"
+    done
+}
 
 # docker compose with the image of commit $1.
 compose() {
@@ -74,7 +95,7 @@ switch_to() {
     local commit=$1
     log "Switching to $(short "$commit")"
     git -c advice.detachedHead=false checkout -q --detach "$commit" || return 1
-    compose "$commit" pull --quiet || return 1
+    retry "$PULL_ATTEMPTS" compose "$commit" pull --quiet || return 1
     compose "$commit" up -d --no-build --remove-orphans || return 1
 }
 
@@ -160,7 +181,8 @@ image_exists() {
     return 1
 }
 
-fetch() { git fetch -q origin main; }
+# git has no connect timeout of its own: a dead connection would hang for minutes.
+fetch() { retry "$FETCH_ATTEMPTS" timeout "$FETCH_TIMEOUT" git fetch -q origin main; }
 
 if [ "${1:-}" != --status ]; then
     if [ ! -f .env ]; then
