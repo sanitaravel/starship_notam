@@ -2,8 +2,9 @@
 
 The stub records every call, reports an image as published when its tag is
 listed in ``images``, and reports the bot's health from ``health/<tag>``
-(healthy unless that file says otherwise). Linux only: the script needs bash,
-flock and a POSIX shell environment.
+(healthy unless that file says otherwise). A stub ``git`` passes everything on
+to the real one, after failing or hanging as many fetches as a test asks for.
+Linux only: the script needs bash, flock and a POSIX shell environment.
 """
 
 from __future__ import annotations
@@ -24,7 +25,28 @@ pytestmark = pytest.mark.skipif(
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "deploy.sh"
 
-STUB_DOCKER = r"""#!/usr/bin/env bash
+# Counts down the number in file $1; succeeds while there was something left.
+COUNTDOWN = r"""#!/usr/bin/env bash
+countdown() {
+    local left
+    left=$(cat "$1" 2>/dev/null || echo 0)
+    [ "$left" -gt 0 ] && echo $((left - 1)) >"$1"
+}
+"""
+
+STUB_GIT = COUNTDOWN + r"""
+if [ "$1" = fetch ]; then
+    echo fetch >>"$STUB/fetches"
+    if countdown "$STUB/fetch-hangs"; then exec sleep 30; fi
+    if countdown "$STUB/fetch-failures"; then
+        echo "fatal: unable to access origin" >&2
+        exit 128
+    fi
+fi
+exec "$REAL_GIT" "$@"
+"""
+
+STUB_DOCKER = COUNTDOWN + r"""
 echo "${NOTAM_IMAGE_TAG:-} docker $*" >>"$STUB/calls"
 case $1 in
     manifest)
@@ -44,6 +66,7 @@ case $1 in
                     echo bot-container
                 fi ;;
             exec) echo "-- dump" ;;
+            pull) if countdown "$STUB/pull-failures"; then exit 1; fi ;;
             up) echo "$NOTAM_IMAGE_TAG" >"$STUB/running" ;;
         esac ;;
 esac
@@ -80,13 +103,17 @@ class Server:
         (self.stub / "health").mkdir(parents=True)
         bin_dir = root / "bin"
         bin_dir.mkdir()
-        docker = bin_dir / "docker"
-        docker.write_text(STUB_DOCKER)
-        docker.chmod(0o755)
+        for name, script in (("docker", STUB_DOCKER), ("git", STUB_GIT)):
+            stub = bin_dir / name
+            stub.write_text(script)
+            stub.chmod(0o755)
         self.env = {
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "STUB": str(self.stub),
+            "REAL_GIT": shutil.which("git"),
+            "NOTAM_FETCH_TIMEOUT": "2",
+            "NOTAM_RETRY_DELAY": "0",
             "NOTAM_HEALTH_POLL": "0",
             "NOTAM_HEALTH_TIMEOUT": "5",
         }
@@ -120,8 +147,16 @@ class Server:
     def make_unhealthy(self, commit):
         (self.stub / "health" / f"sha-{commit}").write_text("unhealthy\n")
 
+    def break_next(self, what, times):
+        """Make the next ``times`` of ``what`` (e.g. fetch-failures) go wrong."""
+        (self.stub / what).write_text(f"{times}\n")
+
+    def fetches(self):
+        return len((self.stub / "fetches").read_text().splitlines())
+
     def run(self, *args):
         (self.stub / "calls").unlink(missing_ok=True)
+        (self.stub / "fetches").unlink(missing_ok=True)
         return subprocess.run(
             ["bash", str(self.dir / "deploy" / "deploy.sh"), *args],
             env=self.env,
@@ -305,3 +340,56 @@ def test_status_shows_the_deployed_commit(server):
 
     assert f"current:   {server.first}" in result.stdout
     assert f"origin/main: {server.first}" in result.stdout
+
+
+def test_a_failed_fetch_is_retried(server):
+    server.break_next("fetch-failures", 4)
+
+    deployed(server, server.first)
+
+    assert server.fetches() == 5
+
+
+def test_a_hanging_fetch_is_cut_off_and_retried(server):
+    server.break_next("fetch-hangs", 1)
+
+    deployed(server, server.first)
+
+    assert server.fetches() == 2
+
+
+def test_a_lasting_fetch_failure_still_fails_the_run(server):
+    server.publish(server.first)
+    server.break_next("fetch-failures", 99)
+
+    result = server.run()
+
+    assert result.returncode == 128
+    assert server.fetches() == 5
+    assert server.calls() == ""
+    assert server.state("skip") is None
+
+
+def test_a_failed_image_pull_is_retried(server):
+    deployed(server, server.first)
+    second = server.commit("second")
+    server.break_next("pull-failures", 2)
+
+    deployed(server, second)
+
+    assert server.calls().count("compose pull") == 3
+    assert server.state("skip") is None
+
+
+def test_a_lasting_pull_failure_is_rolled_back(server):
+    deployed(server, server.first)
+    second = server.commit("second")
+    server.publish(second)
+    server.break_next("pull-failures", 3)
+
+    result = server.run()
+
+    assert result.returncode == 1
+    assert "Rolled back" in result.stdout
+    assert server.state("current") == server.first
+    assert server.state("skip") == second
