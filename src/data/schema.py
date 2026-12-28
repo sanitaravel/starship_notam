@@ -403,6 +403,26 @@ CREATE TABLE IF NOT EXISTS nga_navarea_warnings (
     telegram_message_id TEXT
 );
 
+-- Messages introducing a newly added source, written by its prefill. source is
+-- the source name (UNIQUE key); a row is posted once (see
+-- source_introductions_repo).
+CREATE TABLE IF NOT EXISTS source_introductions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    source TEXT UNIQUE NOT NULL,
+
+    text TEXT,
+
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+
+    payload_hash TEXT,
+
+    telegram_posted INTEGER DEFAULT 0,
+    telegram_posted_at TEXT,
+    telegram_message_id TEXT
+);
+
 -- Groups and channels the bot was added to, besides the configured channel
 -- (see telegram_chats_repo). Chat ids exceed 32 bits, so they are text.
 CREATE TABLE IF NOT EXISTS telegram_chats (
