@@ -54,6 +54,7 @@ _TABLES = (
     "amsa_navarea_warnings",
     "nga_navarea_warnings",
     "starship_documentaries",
+    "usace_events",
     "source_introductions",
     "telegram_chats",
     "telegram_deliveries",

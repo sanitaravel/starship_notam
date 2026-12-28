@@ -403,6 +403,39 @@ CREATE TABLE IF NOT EXISTS nga_navarea_warnings (
     telegram_message_id TEXT
 );
 
+-- US Army Corps of Engineers notices, permits and wetland determinations of
+-- SpaceX's files. event_key is "<file number>:<kind>:<date>" (UNIQUE key); a
+-- row never changes and is posted once (see usace_repo).
+CREATE TABLE IF NOT EXISTS usace_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    event_key TEXT UNIQUE NOT NULL,
+
+    file_number TEXT,
+    kind TEXT,
+    event_date TEXT,
+    region TEXT,
+    project_name TEXT,
+    description TEXT,
+    place TEXT,
+    applicant_company TEXT,
+    permit_type TEXT,
+    comments_end TEXT,
+    document_url TEXT,
+    page_url TEXT,
+    latitude REAL,
+    longitude REAL,
+
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+
+    payload_hash TEXT,
+
+    telegram_posted INTEGER DEFAULT 0,
+    telegram_posted_at TEXT,
+    telegram_message_id TEXT
+);
+
 -- Messages introducing a newly added source, written by its prefill. source is
 -- the source name (UNIQUE key); a row is posted once (see
 -- source_introductions_repo).

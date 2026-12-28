@@ -12,8 +12,8 @@ Discord channel (through a webhook), in Russian. Sources: FAA NOTAMs (map cards)
 ATCSCC advisories, Starbase beach and road closures, FCC ELS, the FAA DRS
 launch licence, COMPASS, the Federal Register, Regulations.gov, SEC EDGAR,
 USCG Broadcast and Local Notices to Mariners, AMSA NAVAREA X and NGA NAVAREA
-IV warnings (map cards). Each item is stored in SQLite
-or PostgreSQL and posted once.
+IV warnings (map cards), and US Army Corps of Engineers (USACE) notices and
+permits. Each item is stored in SQLite or PostgreSQL and posted once.
 
 `docs/source-research.md` holds the research behind each source: endpoints,
 response formats, filtering rules and edge cases. Read it before you change a
@@ -75,9 +75,11 @@ Regulations.gov and USCG BNM are the most recent.
    `post_pending(...)` (pass `photo_fn` for a map card). Add the source to
    `_sources` in `loop.py` (in cycle order) and its default interval to
    `DEFAULT_SOURCE_INTERVALS` in `config.py`, and a `prefill_<name>_...()`
-   function. When the table was empty before the prefill, it also builds an
-   introduction with `format_source_introduction` (what the source posts and a
-   summary of the prefilled items) and stores it with `save_introduction`;
+   function. Unless the source has an introduction already, the prefill
+   ends by building one with `format_source_introduction` (what the source
+   posts and a summary of the prefilled items) and storing it with
+   `save_introduction`; that also marks the prefill as finished for
+   `--if-empty` (see `prefill_usace.py`);
    `partial(post_introduction, "<name>", chat_list)` is the source's first step.
 7. `prefill_<name>.py` with `--if-empty`, added to the `prefill` service in
    `compose.yaml` and to the `COPY` line in `Dockerfile`.

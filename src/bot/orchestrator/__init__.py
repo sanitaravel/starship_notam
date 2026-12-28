@@ -36,6 +36,7 @@ Submodules:
     uscg_lnm          USCG Local Notices to Mariners (+ prefill)
     amsa_navarea      AMSA NAVAREA X warnings, Indian Ocean (+ prefill)
     nga_navarea       NGA NAVAREA IV warnings, Gulf and Caribbean (+ prefill)
+    usace             Army Corps of Engineers notices and permits (+ prefill)
     starship_doc      SpaceX Starship documentary episodes (+ prefill)
     starbase          Starbase beach and road alerts
 
@@ -51,6 +52,7 @@ Public entry points:
     prefill_uscg_lnm_notices() -> int
     prefill_amsa_navarea_warnings() -> int
     prefill_nga_navarea_warnings() -> int
+    prefill_usace_events(today=None) -> int
     prefill_starship_documentaries() -> int
 """
 
@@ -72,6 +74,7 @@ from src.bot.orchestrator.regulations_gov import (
 from src.bot.orchestrator.schedule import StepScheduler
 from src.bot.orchestrator.sec_edgar import prefill_sec_edgar_filings
 from src.bot.orchestrator.starship_doc import prefill_starship_documentaries
+from src.bot.orchestrator.usace import prefill_usace_events
 from src.bot.orchestrator.uscg_bnm import prefill_uscg_bnm_notices
 from src.bot.orchestrator.uscg_lnm import prefill_uscg_lnm_notices
 
@@ -87,6 +90,7 @@ __all__ = [
     "prefill_regulations_gov_documents",
     "prefill_sec_edgar_filings",
     "prefill_starship_documentaries",
+    "prefill_usace_events",
     "prefill_uscg_bnm_notices",
     "prefill_uscg_lnm_notices",
     "sleep_until_next_run",
