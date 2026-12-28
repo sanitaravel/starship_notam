@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 import pytest
 
+import prefill_usace
 from src.bot.formatting import format_usace_event, format_usace_introduction
 from src.bot.orchestrator import posting, usace
+from src.bot.orchestrator.introductions import post_introduction
 from src.core import config
-from src.data import usace_events
+from src.data import source_introductions, usace_events
 from src.parsers.usace_parser import ORM_PAGE_URL
 
 
@@ -202,6 +205,7 @@ class Sources:
 def env(initialized_db, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", initialized_db)
     monkeypatch.setattr(posting, "_SEND_PAUSE_SECONDS", 0)
+    monkeypatch.setattr(usace, "_PREFILL_RETRY_SECONDS", 0)
     sent = []
 
     async def fake_send(chat_id, text):
@@ -309,3 +313,123 @@ async def test_one_bad_event_does_not_block_the_others(env):
     await usace.process_usace_notices(["chat"])
 
     assert len(sent) == 1
+
+
+TODAY = date(2026, 12, 29)
+
+
+def _pending():
+    return [row["file_number"] for row in usace_events.needing_post()]
+
+
+async def _run_notices():
+    await post_introduction("usace", ["chat"])
+    await usace.process_usace_notices(["chat"])
+
+
+def test_prefill_keeps_open_notices_pending(env):
+    sources, _ = env
+    closed = _event("SAJ-2026-02850", day="2026-12-08", comments_end="2026-12-28")
+    sources.rrs = [RRS_NOTICE, closed]
+    sources.orm = [_event("SAJ-2024-02307", "permit", "2026-08-21")]
+
+    assert usace.prefill_usace_events(TODAY) == 2
+
+    (row,) = usace_events.needing_post()
+    assert row["file_number"] == "MVN-2026-00521"
+    assert row["document_url"] == "https://example.test/rrs.pdf"
+
+
+def test_open_notice_stays_pending_when_other_sources_have_it(env):
+    sources, _ = env
+    sources.rrs = [RRS_NOTICE]
+    sources.mvn = [_event()]  # same key, no deadline
+    sources.orm = [_event(day="2026-12-20")]
+
+    assert usace.prefill_usace_events(TODAY) == 0
+    assert _pending() == ["MVN-2026-00521"]
+
+
+def test_notice_closing_today_is_still_open(env):
+    sources, _ = env
+    sources.rrs = [{**RRS_NOTICE, "comments_end": "2026-12-29"}]
+
+    usace.prefill_usace_events(TODAY)
+
+    assert _pending() == ["MVN-2026-00521"]
+
+
+def test_notice_without_deadline_is_prefilled(env):
+    sources, _ = env
+    sources.mvn = [_event()]
+
+    assert usace.prefill_usace_events(TODAY) == 1
+    assert _pending() == []
+
+
+async def test_introduction_comes_before_the_open_notice(env):
+    sources, sent = env
+    sources.rrs = [RRS_NOTICE]
+    sources.orm = [_event("SAJ-2024-02307", "permit", "2026-08-21")]
+
+    usace.prefill_usace_events(TODAY)
+    await _run_notices()
+
+    introduction, notice = sent
+    assert "Новый источник" in introduction and "SAJ-2024-02307" in introduction
+    assert "MVN-2026-00521" not in introduction
+    assert "MVN-2026-00521" in notice
+
+
+async def test_second_prefill_adds_no_introduction(env):
+    sources, sent = env
+    sources.orm = [_event("SAJ-2024-02307", "permit", "2026-08-21")]
+    usace.prefill_usace_events(TODAY)
+    await _run_notices()
+
+    usace.prefill_usace_events(TODAY)
+    await _run_notices()
+
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("down", ["rrs", "swg", "mvn", "orm"])
+def test_failed_fetch_marks_nothing(env, down):
+    sources, _ = env
+    sources.rrs = [RRS_NOTICE]
+    sources.orm = [_event("SAJ-2024-02307", "permit", "2026-08-21")]
+    setattr(sources, down, None)
+
+    with pytest.raises(RuntimeError):
+        usace.prefill_usace_events(TODAY)
+
+    assert usace_events.count() == 0
+    assert source_introductions.count() == 0
+
+
+def test_fetch_is_tried_three_times(env, monkeypatch):
+    answers = [None, None, [_event("SAJ-2024-02307", "permit", "2026-08-21")]]
+    monkeypatch.setattr(usace.usace_orm_fetcher, "fetch", lambda: answers.pop(0))
+
+    assert usace.prefill_usace_events(TODAY) == 1
+
+
+async def test_script_if_empty(env):
+    sources, sent = env
+    sources.orm = [_event("SAJ-2024-02307", "permit", "2026-08-21")]
+    assert prefill_usace.main(["--if-empty"]) == 0
+    assert _pending() == []
+
+    # The table now has rows, so a second run must not suppress this one.
+    sources.swg = [_event("SWG-2026-00492", day="2026-09-10")]
+    assert prefill_usace.main(["--if-empty"]) == 0
+    await usace.process_usace_notices(["chat"])
+
+    assert len(sent) == 1
+
+
+def test_script_reports_a_failed_fetch(env):
+    sources, _ = env
+    sources.rrs = None
+
+    assert prefill_usace.main([]) == 1

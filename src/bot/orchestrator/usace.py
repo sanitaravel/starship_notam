@@ -8,18 +8,25 @@ daily and are read often, the permit database slowly. Both store into
 from __future__ import annotations
 
 import asyncio
+import time
+from datetime import date, datetime, timezone
 
-from src.bot.formatting import format_usace_event
+from src.bot.formatting import format_usace_event, format_usace_introduction
+from src.bot.orchestrator.introductions import save_introduction
 from src.bot.orchestrator.posting import post_pending
 from src.core import config
 from src.core.logging import logger
-from src.data import usace_events
+from src.data import init_db, is_same_event, usace_events
 from src.scrapers import (
     UsaceNoticeDocuments,
     usace_feed_fetchers,
     usace_orm_fetcher,
     usace_rrs_fetcher,
 )
+
+# Tries per source in the prefill, and the pause between them.
+_PREFILL_TRIES = 3
+_PREFILL_RETRY_SECONDS = 5
 
 
 def _with_document(event: dict) -> dict:
@@ -70,3 +77,48 @@ async def process_usace_notices(chat_list: list) -> None:
 async def process_usace_permits(chat_list: list) -> None:
     """Post new permits, determinations and notices of the permit database."""
     await _process((usace_orm_fetcher,), chat_list)
+
+
+def _fetch_for_prefill(fetcher) -> list[dict]:
+    for attempt in range(_PREFILL_TRIES):
+        if attempt:
+            time.sleep(_PREFILL_RETRY_SECONDS)
+        events = fetcher.fetch()
+        if events is not None:
+            return events
+    raise RuntimeError(f"Could not fetch {fetcher.name}")
+
+
+def prefill_usace_events(today: date | None = None) -> int:
+    """Record what the sources list now as already posted, except open notices.
+
+    Notices still open for comment on *today* (UTC, by default the current
+    day) stay pending, and the bot posts them after the introduction. That is
+    stored when the table was empty before, and sums up the events marked
+    here. Returns the number of events marked; raises ``RuntimeError``, with
+    nothing stored, when a source could not be fetched.
+    """
+    today = today or datetime.now(timezone.utc).date()
+    init_db(config.DB_PATH)
+    first_time = usace_events.count(config.DB_PATH) == 0
+
+    # Everything is fetched before anything is stored: history missing here
+    # would be posted later as news.
+    events = [
+        event
+        for fetcher in (usace_rrs_fetcher, *usace_feed_fetchers, usace_orm_fetcher)
+        for event in _fetch_for_prefill(fetcher)
+    ]
+    still_open = [e for e in events if e["comments_end"] >= today.isoformat()]
+    # The feeds and the permit database list open notices without a deadline.
+    known = [e for e in events if not any(is_same_event(e, o) for o in still_open)]
+
+    _save_usace_events(still_open)
+    for event in known:
+        usace_events.save(event, config.DB_PATH)
+    marked = usace_events.mark_many_posted(
+        [e["event_key"] for e in known], None, config.DB_PATH
+    )
+    if first_time:
+        save_introduction("usace", format_usace_introduction(known))
+    return marked

@@ -19,6 +19,7 @@ schedule it checks:
 | [USCG Local Notices to Mariners](https://www.navcen.uscg.gov/msi) | Starship space-operations items on the NAVCEN MSI map: launch windows and the reentry area off Starbase (the Gulf hazard areas come from the BNM above) and ship reentry areas in the Pacific (Hawaii, NAVAREA XII), posted as a map card and again when the Coast Guard edits them. An area split at the 180° meridian into two items is posted once |
 | [AMSA NAVAREA X](https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home) | Australian warnings for the Indian Ocean: space-debris re-entry areas reaching the Starship splashdown zone west of Australia, posted as a map card. They never name the vehicle, so they are marked as likely Starship |
 | [NGA NAVAREA IV](https://msi.nga.mil/NavWarnings) | US warnings for the Gulf and Caribbean: rocket-launch hazard areas starting at Starbase, posted as a map card. NGA often publishes the launch corridor before the Coast Guard BNM; a warning whose windows a stored Starship BNM already covers is not posted again. They never name the vehicle, so they are marked as likely Starship. While the NGA API is down for maintenance, its plain-text list is read instead |
+| [US Army Corps of Engineers](https://rrs.usace.army.mil/rrs/public-notices) (USACE) | Public notices, issued permits and wetland determinations for SpaceX's work in wetlands and waterways around Starbase, in Louisiana and in Florida, from the Corps' notice list, two district feeds and its permit database. Files are matched by company and place names, so one filed by an unknown company is missed |
 | [SpaceX Starship documentary](https://content.spacex.com/cms-assets/content-hub/documentary/StarshipDoc_Ep001/StarshipDoc_Ep001.m3u8) | New episodes of SpaceX's Starship documentary series, with their length and links to the HLS video (opens in Safari or VLC) |
 
 New or changed items are stored in a database (SQLite or PostgreSQL), so each
@@ -113,14 +114,17 @@ The services start in this order:
    `prefill_uscg_bnm.py --if-empty`,
    `prefill_uscg_lnm.py --if-empty`,
    `prefill_amsa_navarea.py --if-empty`,
-   `prefill_nga_navarea.py --if-empty` and
+   `prefill_nga_navarea.py --if-empty`,
+   `prefill_usace.py --if-empty` and
    `prefill_starship_doc.py --if-empty` once, and exits. On the very first
    start they record the files already on the COMPASS slide list, the
    documents already in the Federal Register and on Regulations.gov,
    SpaceX's existing SEC filings, the Starship notices to mariners in the
-   Coast Guard feeds and on the NAVCEN map, the NAVAREA X and IV warnings and the documentary episodes already online as posted,
-   so the bot does not
-   announce the whole existing back catalogue. On later starts they do
+   Coast Guard feeds and on the NAVCEN map, the NAVAREA X and IV warnings, SpaceX's
+   Army Corps of Engineers files and the documentary episodes already online
+   as posted, so the bot does not announce the whole existing back
+   catalogue. Corps notices still open for comment are left for the bot to
+   post, after a message that introduces the source. On later starts they do
    nothing, so items published while the bot was down are still announced.
 3. **`bot`** starts after `prefill` succeeds. It runs a check cycle
    immediately, then `RUNS_PER_HOUR` times per hour on the clock (by default
@@ -200,7 +204,7 @@ Data lives in named Docker volumes:
 To start over with an empty database, run `docker compose down -v`. **This
 deletes all volumes.** The next start prefills COMPASS, the Federal
 Register, Regulations.gov, SEC EDGAR, the USCG BNM feeds, the NAVCEN LNM
-layers, the AMSA NAVAREA X page, the NGA NAVAREA IV warnings and the Starship documentary again and re-posts everything that is currently active.
+layers, the AMSA NAVAREA X page, the NGA NAVAREA IV warnings, the Army Corps of Engineers files and the Starship documentary again and re-posts everything that is currently active.
 
 ### Troubleshooting
 
@@ -209,7 +213,8 @@ layers, the AMSA NAVAREA X page, the NGA NAVAREA IV warnings and the Starship do
 - **`bot` never starts and `prefill` exited with code 1**: check
   `docker compose logs prefill`. The usual cause is that the COMPASS site
   or the Federal Register, Regulations.gov or SEC EDGAR API, a USCG BNM
-  feed, the NAVCEN MSI files, the AMSA NAVAREA page, both NGA NAVAREA IV sources or the SpaceX
+  feed, the NAVCEN MSI files, the AMSA NAVAREA page, both NGA NAVAREA IV sources, one of the USACE sites
+  (`rrs`, `permits.ops`, `www.swg` and `www.mvn.usace.army.mil`) or the SpaceX
   documentary playlists could not be reached (or `REGULATIONS_GOV_API_KEY` is wrong, or SEC rejected
   `SEC_USER_AGENT`). Run
   `docker compose up -d` again once they are reachable.
@@ -277,6 +282,7 @@ python prefill_uscg_bnm.py         # once, likewise for the Coast Guard notices 
 python prefill_uscg_lnm.py         # once, likewise for the Coast Guard local notices (NAVCEN map)
 python prefill_amsa_navarea.py     # once, likewise for the NAVAREA X warnings
 python prefill_nga_navarea.py      # once, likewise for the NAVAREA IV warnings
+python prefill_usace.py            # once, likewise for the Army Corps of Engineers files
 python prefill_starship_doc.py     # once, likewise for the Starship documentary episodes
 python -m src                      # or: python main.py, or: starship-notam
 ```

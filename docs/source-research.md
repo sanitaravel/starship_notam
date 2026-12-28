@@ -16,6 +16,7 @@ Federal Register is already implemented (`feat/federal-register`).
 | [SpaceX Starship documentary](#4-spacex-starship-documentary) | New episodes of SpaceX's Starship documentary series | HLS playlists at guessable URLs, no key | Small |
 | [NAVCEN Local Notice to Mariners (GeoJSON)](#5-navcen-local-notice-to-mariners-geojson) | Coast Guard space-operations areas for US waters and NAVAREAs IV and XII, including Pacific reentry areas that no BNM feed carries | Static GeoJSON, no key | Medium (antimeridian, Pacific map extent, edited items) |
 | [AMSA NAVAREA X](#6-indian-ocean-amsa-navarea-x) | Indian Ocean splashdown and debris corridors | HTML text page, no key | Medium (no vehicle name, geographic filter) |
+| [US Army Corps of Engineers](#8-us-army-corps-of-engineers-usace) | Wetland and waterway permits for Starbase, Louisiana and Florida, often the first public sign of new construction | JSON APIs and RSS, no key | Medium (three sources to deduplicate, name matching) |
 | [NAVAREA XV / XIV](#7-south-pacific-near-chile-navarea-xv--xiv) | South Pacific (Chile, Point Nemo) | Official pages block plain clients | Not worth building yet |
 
 ---
@@ -737,3 +738,66 @@ again, HYDROPAC (once the NGA API is back) is the realistic source: one
 English feed that repeats XV and XIV. Expect no vehicle name, duplicate
 XIV/XV warnings for one area, and frequent Falcon 9 deorbit boxes to filter
 out by date.
+
+---
+
+## 8. US Army Corps of Engineers (USACE)
+
+Researched on **2026-12-28** and **2026-12-29**.
+
+> **Implemented** (`feat/usace`): `src/scrapers/usace_fetcher.py`,
+> `src/parsers/usace_parser.py`, `src/data/usace_repo.py` and
+> `prefill_usace.py`. Two sources of the loop: `usace_notices` (RRS and the
+> feeds) and `usace_permits` (ORM). Design:
+> `docs/superpowers/specs/2026-12-29-usace-permits-design.md`.
+
+SpaceX needs Corps permits for work in wetlands and navigable waters: launch
+pads, haul roads, gas pipelines, the Louisiana wharf (MVN-2026-00521). Districts:
+Galveston (`SWG`, Starbase), New Orleans (`MVN`) and Jacksonville (`SAJ`).
+
+### Access
+
+| Source | Endpoint | Result |
+| --- | --- | --- |
+| RRS, open notices | `POST https://rrs.usace.army.mil/api/publicnotice/getPublicNotices`, body `{}` | All 125 open notices of the country in one response |
+| RRS, one notice | `GET .../api/publicnotice/getPublicNotice?id=<publicNoticeID>` | Adds `urls`, the PDFs (always `null` in the list) |
+| District feeds | `https://www.<swg or mvn>.usace.army.mil/DesktopModules/ArticleCS/RSS.ashx?ContentType=4&Site=<437 or 417>&max=50` | Works. Jacksonville's (`saj`, 435) has had nothing new since 2025-10-01 |
+| ORM, permit database | `GET https://permits.ops.usace.army.mil/orm-public-api/permits/search?sa=true&max=200&q="a" OR "b"` | GeoJSON, one feature per action |
+| District pages and PDFs | `www.<district>.usace.army.mil/...` | **403** to scripts; the posts only link to them |
+
+RRS refused TLS connections for about a minute during testing.
+
+### ORM actions
+
+| `vtype` | Meaning | Date |
+| --- | --- | --- |
+| `nepa_ea` | Review; a public notice when it has a `pnDate` | `pnDate` (`MM/DD/YYYY`) |
+| `issued` | Permit issued | `vdate` (`YYYYMMDD`) |
+| `jds` | Wetland (jurisdictional) determination, PDF in `ajdUrl` | `vdate` |
+| `wrda`, `emergency`, others | Not posted | |
+
+### Pitfalls
+
+- **ORM's `bbox` ranks results instead of filtering them**, so it cannot be
+  used to search an area.
+- The search is loose: 12 terms returned 21 files, 8 of them unrelated (Yacht
+  Starship, Starship Marina, another Roberts Road). `matches()` in the parser
+  decides; the lists are the `USACE_*` settings in `config.py`.
+- The Corps spells the name in many ways ("Space X", "Space- X"), and some
+  files carry only a subsidiary (Coastal Connect) or a place (Roberts Road).
+- New Orleans feed items name neither the company nor the project, only the
+  file number and the work, and can appear twice.
+- File numbers have suffixes in some sources (`MVN-2026-00521-SGG`).
+- The same notice can be dated a few days apart in different sources. Events of
+  one file and kind within 14 days are treated as one.
+- RRS fields can be `null`, including the company, county, state and
+  coordinates. Applicants' personal names are in the data: they are matched
+  against and dropped.
+- `ajdUrl` sometimes links to a general page instead of a PDF.
+
+### Known gaps
+
+Files withdrawn or pending without a notice, most work under nationwide
+permits, denials, and filings by a company missing from the list. New notices
+can take days to reach ORM. State permits (Louisiana coastal use, Florida water
+districts) are separate systems.

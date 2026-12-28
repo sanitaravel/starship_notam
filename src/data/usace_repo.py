@@ -43,6 +43,14 @@ _FIELDS = (
 _REQUIRED = ("event_key", "file_number", "kind", "event_date")
 
 
+def is_same_event(a: Dict, b: Dict) -> bool:
+    """Whether two events are one: same file and kind, dates close together."""
+    if (a["file_number"], a["kind"]) != (b["file_number"], b["kind"]):
+        return False
+    days = date.fromisoformat(a["event_date"]) - date.fromisoformat(b["event_date"])
+    return abs(days.days) <= SAME_EVENT_DAYS
+
+
 class UsaceEventRepository(PostedItemRepository):
     table = "usace_events"
     key_col = "event_key"
@@ -62,19 +70,23 @@ class UsaceEventRepository(PostedItemRepository):
     def prepare(self, record: Dict):
         if not all((record or {}).get(name) for name in _REQUIRED):
             return None
+        try:
+            date.fromisoformat(record["event_date"])
+        except ValueError:
+            return None
         fields = {name: record.get(name) for name in _FIELDS}
         return record["event_key"], fields, fields
 
     def has_same_event(self, record: Dict, db_path: Optional[str] = None) -> bool:
         """Whether *record*'s event is stored, perhaps under a nearby date."""
-        day = date.fromisoformat(record["event_date"])
         with transaction(get_connection(db_path)) as cur:
             cur.execute(
-                f"SELECT event_date FROM {self.table} WHERE file_number = ? AND kind = ?",
+                f"SELECT file_number, kind, event_date FROM {self.table} "
+                "WHERE file_number = ? AND kind = ?",
                 (record["file_number"], record["kind"]),
             )
-            stored = [date.fromisoformat(row["event_date"]) for row in cur.fetchall()]
-        return any(abs((day - other).days) <= SAME_EVENT_DAYS for other in stored)
+            stored = [dict(row) for row in cur.fetchall()]
+        return any(is_same_event(record, other) for other in stored)
 
     def save(self, record: Dict, db_path: Optional[str] = None) -> str:
         """Insert *record*; ``"duplicate"`` if its event is already stored."""

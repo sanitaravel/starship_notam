@@ -304,6 +304,16 @@ def test_orm_determination():
     assert event["document_url"] == "https://example.test/jd.pdf"
 
 
+def test_determination_link_to_a_general_page_is_dropped():
+    page = "https://www.sad.usace.army.mil/Missions/Regulatory/Florida/"
+
+    (event,) = parse_orm_actions(
+        _orm(_action("SAJ-2026-01167", "jds", vdate="20260608", ajdUrl=page)), RULES
+    )
+
+    assert event["document_url"] == ""
+
+
 def test_orm_ignores_other_actions():
     assert (
         parse_orm_actions(

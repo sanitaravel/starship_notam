@@ -41,7 +41,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, NamedTuple
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 RRS_PAGE_URL = "https://rrs.usace.army.mil/rrs/public-notices"
 ORM_PAGE_URL = "https://permits.ops.usace.army.mil/orm-public"
@@ -92,6 +92,12 @@ def _date(value: Any, fmt: str) -> str:
         return datetime.strptime(_text(value), fmt).date().isoformat()
     except ValueError:
         return ""
+
+
+def _pdf_url(value: Any) -> str:
+    """*value* if it links to a PDF; some files link to a general page."""
+    url = _text(value)
+    return url if urlsplit(url).path.lower().endswith(".pdf") else ""
 
 
 def _found(patterns: tuple[str, ...], text: str) -> bool:
@@ -294,7 +300,7 @@ def parse_orm_actions(text: str, rules: MatchRules) -> list[dict]:
                 date,
                 project_name=project,
                 permit_type=_text(action.get("permitType")),
-                document_url=_text(action.get("ajdUrl")),
+                document_url=_pdf_url(action.get("ajdUrl")),
                 page_url=ORM_PAGE_URL,
                 latitude=latitude,
                 longitude=longitude,

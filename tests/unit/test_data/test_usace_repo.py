@@ -84,6 +84,11 @@ def test_oldest_event_first(initialized_db):
     assert dates == ["2026-08-21", "2026-12-28"]
 
 
+def test_invalid_date_is_skipped(initialized_db):
+    assert usace_events.save(_event(day="soon"), initialized_db) == "skipped"
+    assert usace_events.count(initialized_db) == 0
+
+
 @pytest.mark.parametrize("field", ["event_key", "file_number", "kind", "event_date"])
 def test_incomplete_event_is_skipped(initialized_db, field):
     assert usace_events.save(_event(**{field: ""}), initialized_db) == "skipped"
