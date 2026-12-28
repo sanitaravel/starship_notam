@@ -268,6 +268,67 @@ SEC_EDGAR_FORMS: tuple = (
     "424B1", "424B2", "424B3", "424B4", "424B5", "424B7", "424B8",
 )
 
+# --- US Army Corps of Engineers (USACE) permits configuration ---
+
+# Regulatory Request System (RRS): every public notice open for comment.
+USACE_RRS_API_URL: str = "https://rrs.usace.army.mil/api/publicnotice"
+
+# Public-notice RSS feeds of the Galveston and New Orleans districts, which
+# list notices missing from RRS. The host uses the lowercase district code.
+# Jacksonville's feed stopped in October 2025; its notices are in RRS.
+USACE_FEED_URL: str = (
+    "https://www.{district}.usace.army.mil/DesktopModules/ArticleCS/"
+    "RSS.ashx?ContentType=4&Site={site}&max=50"
+)
+USACE_FEEDS: tuple = (("SWG", 437), ("MVN", 417))
+
+# Permit database (ORM): issued permits, wetland determinations and reviews.
+USACE_ORM_SEARCH_URL: str = (
+    "https://permits.ops.usace.army.mil/orm-public-api/permits/search"
+)
+
+# Phrases searched in the permit database. It returns more than we want
+# (every "Roberts Road"); the patterns below decide what is kept.
+USACE_ORM_TERMS: tuple = (
+    "spacex", "space x", "space exploration technologies", "starbase", "starship",
+    "coastal connect", "lone star mineral development", "dogleg park",
+    "mars crossing", "roberts road", "39A", "SLC-37",
+)
+
+# Names that make a file SpaceX's wherever it is (case-insensitive regexes):
+# the company as the Corps spells it ("Space X", "Space- X"), its sites, and
+# the companies it files or buys land through.
+USACE_NAME_PATTERNS: tuple = (
+    r"\bspace[\s-]*x\b(?!-ray)",
+    r"space exploration technologies",
+    r"starbase",
+    r"starship",
+    r"coastal connect",
+    r"lone star mineral development",
+    r"dogleg park",
+    r"flats at mars crossing",
+)
+
+# Real files that have nothing to do with SpaceX.
+USACE_EXCLUDED_PATTERNS: tuple = (r"starship marina", r"yacht starship")
+
+# Place names that count only inside the Florida box (west, south, east,
+# north): there is another Roberts Road in the same district.
+USACE_FLORIDA_PLACES: tuple = (r"\bLC[\s-]*39A\b", r"\bSLC[\s-]*37\b", r"roberts road")
+USACE_FLORIDA_BOX: tuple = (-80.90, 28.35, -80.50, 28.70)
+
+# Place names that count only in the New Orleans feed, which never names the
+# applicant.
+USACE_LOUISIANA_PLACES: tuple = (r"freshwater bayou", r"freshwater city", r"pecan island")
+
+# People who file for SpaceX under a project name that does not mention it
+# (comma-separated). Only matched against, never stored, logged or posted.
+USACE_APPLICANT_NAMES: tuple = tuple(
+    name.strip()
+    for name in os.environ.get("USACE_APPLICANT_NAMES", "").strip().strip('"').split(",")
+    if name.strip()
+)
+
 # --- SpaceX Starship documentary series configuration ---
 
 # HLS playlist of one episode: {id} is the episode id (StarshipDoc_Ep004) and
