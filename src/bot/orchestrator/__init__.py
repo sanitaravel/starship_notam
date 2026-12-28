@@ -36,6 +36,7 @@ Submodules:
     uscg_lnm          USCG Local Notices to Mariners (+ prefill)
     amsa_navarea      AMSA NAVAREA X warnings, Indian Ocean (+ prefill)
     nga_navarea       NGA NAVAREA IV warnings, Gulf and Caribbean (+ prefill)
+    usace             Army Corps of Engineers notices and permits (+ prefill)
     starship_doc      SpaceX Starship documentary episodes (+ prefill)
     starbase          Starbase beach and road alerts
 
