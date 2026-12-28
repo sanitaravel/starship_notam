@@ -75,7 +75,10 @@ Regulations.gov and USCG BNM are the most recent.
    `post_pending(...)` (pass `photo_fn` for a map card). Add the source to
    `_sources` in `loop.py` (in cycle order) and its default interval to
    `DEFAULT_SOURCE_INTERVALS` in `config.py`, and a `prefill_<name>_...()`
-   function.
+   function. When the table was empty before the prefill, it also builds an
+   introduction with `format_source_introduction` (what the source posts and a
+   summary of the prefilled items) and stores it with `save_introduction`;
+   `partial(post_introduction, "<name>", chat_list)` is the source's first step.
 7. `prefill_<name>.py` with `--if-empty`, added to the `prefill` service in
    `compose.yaml` and to the `COPY` line in `Dockerfile`.
 8. Re-export new public names from each package `__init__.py`.
