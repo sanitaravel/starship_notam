@@ -192,6 +192,9 @@ def test_introduction_without_events():
     assert "Уже известно" not in format_usace_introduction([])
 
 
+TODAY = date(2026, 12, 29)
+
+
 class Sources:
     """What each stubbed USACE source answers; None is a failed fetch."""
 
@@ -206,6 +209,7 @@ def env(initialized_db, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", initialized_db)
     monkeypatch.setattr(posting, "_SEND_PAUSE_SECONDS", 0)
     monkeypatch.setattr(usace, "_PREFILL_RETRY_SECONDS", 0)
+    monkeypatch.setattr(usace, "_today", lambda: TODAY)
     sent = []
 
     async def fake_send(chat_id, text):
@@ -261,13 +265,13 @@ async def test_feed_notice_is_not_reposted_when_rrs_follows(env):
 async def test_later_notice_on_the_same_file_is_posted(env):
     sources, sent = env
     sources.orm = [
-        _event("SWG-2012-00381", day="2025-08-27"),
-        _event("SWG-2012-00381", day="2024-02-22"),
+        _event("SWG-2012-00381", day="2026-12-20"),
+        _event("SWG-2012-00381", day="2026-10-10"),
     ]
 
     await usace.process_usace_permits(["chat"])
 
-    assert ["22.02.2024" in sent[0], "27.08.2025" in sent[1]] == [True, True]
+    assert ["10.10.2026" in sent[0], "20.12.2026" in sent[1]] == [True, True]
     assert len(sent) == 2
 
 
@@ -313,9 +317,6 @@ async def test_one_bad_event_does_not_block_the_others(env):
     await usace.process_usace_notices(["chat"])
 
     assert len(sent) == 1
-
-
-TODAY = date(2026, 12, 29)
 
 
 def _pending():
@@ -421,8 +422,55 @@ async def test_script_if_empty(env):
     assert _pending() == []
 
     # The table now has rows, so a second run must not suppress this one.
-    sources.swg = [_event("SWG-2026-00492", day="2026-09-10")]
+    sources.swg = [_event("SWG-2026-00492", day="2026-12-10")]
     assert prefill_usace.main(["--if-empty"]) == 0
+    await usace.process_usace_notices(["chat"])
+
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("step", ["mark_many_posted", "save_introduction"])
+async def test_interrupted_prefill_is_finished_by_the_next_start(env, monkeypatch, step):
+    sources, sent = env
+    sources.rrs = [RRS_NOTICE]
+    sources.orm = [_event("SAJ-2024-02307", "permit", "2026-12-01")]
+
+    def interrupted(*args):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        target = usace_events if step == "mark_many_posted" else usace
+        broken.setattr(target, step, interrupted)
+        assert prefill_usace.main(["--if-empty"]) == 1
+
+    assert prefill_usace.main(["--if-empty"]) == 0
+    await _run_notices()
+
+    introduction, notice = sent
+    assert "SAJ-2024-02307" in introduction
+    assert "MVN-2026-00521" in notice
+
+
+async def test_old_events_found_later_are_not_posted(env):
+    """For example after a company or an applicant was added to the settings."""
+    sources, sent = env
+    sources.orm = [
+        _event("SWG-2012-00381", "permit", "2014-09-30"),
+        _event("SWG-2026-00001", "permit", "2026-09-29"),  # 91 days
+        _event("SWG-2026-00002", "permit", "2026-09-30"),
+    ]
+
+    await usace.process_usace_permits(["chat"])
+
+    (text,) = sent
+    assert "SWG-2026-00002" in text
+    assert _pending() == []
+
+
+async def test_old_notice_still_open_is_posted(env):
+    sources, sent = env
+    sources.rrs = [{**RRS_NOTICE, "event_date": "2026-06-01"}]
+
     await usace.process_usace_notices(["chat"])
 
     assert len(sent) == 1

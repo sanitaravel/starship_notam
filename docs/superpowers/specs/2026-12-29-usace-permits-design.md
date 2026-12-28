@@ -132,7 +132,8 @@ A pure function decides, in this order. The lists live in `config.py`.
 xAI, X and Starlink companies are left out on purpose.
 
 **Privacy:** parsers use `applicantName` and ORM's `applicant` only for
-matching, then drop them. Posts show `applicantCompany` when there is one.
+matching, then drop them, also from the project name, description and company.
+Posts show `applicantCompany` when there is one.
 
 ## Events and deduplication
 
@@ -197,7 +198,7 @@ known.
 ### How it works
 
 1. The source's `prefill_...()` function marks its history as posted, as today.
-2. If its table was empty before that, it also builds the introduction from the
+2. Unless the source was introduced before, it also builds the introduction from the
    prefilled rows and saves it in a new table, `source_introductions` (source
    name, finished HTML text, posted flag).
 3. The source's first step in the loop posts any saved introduction through
@@ -261,6 +262,11 @@ and save it from the prefill function.
 marks it as posted, **except notices whose comment period is still open**. Those
 follow the introduction as normal posts. If deployed by 2027-01-27, the
 Louisiana wharf notice will be one of them.
+
+The introduction is stored last and marks the prefill as finished, so an
+interrupted one is completed on the next start. Later, events more than 90 days
+old are recorded without a post, except notices still open for comment: they
+turn up when a company is added to the list.
 
 Every fetch must succeed, or the history would be posted later as news. The
 script tries each one three times with a short pause, then fails like the other

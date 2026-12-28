@@ -298,10 +298,11 @@ USACE_ORM_TERMS: tuple = (
 )
 
 # Names that make a file SpaceX's wherever it is (case-insensitive regexes):
-# the company as the Corps spells it ("Space X", "Space- X"), its sites, and
+# the company as the Corps spells it ("Space X", "Space- X", but not "a
+# 10-foot space x 20-foot slip"), its sites, and
 # the companies it files or buys land through.
 USACE_NAME_PATTERNS: tuple = (
-    r"\bspace[\s-]*x\b(?!-ray)",
+    r"\bspace[\s-]*x\b(?!-ray|\s*\d)",
     r"space exploration technologies",
     r"starbase",
     r"starship",

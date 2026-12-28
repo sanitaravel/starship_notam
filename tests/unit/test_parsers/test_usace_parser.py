@@ -53,6 +53,7 @@ def test_names_match_anywhere(text):
         "YACHT STARSHIP DINING CRUISES, LLC / REPLACE EXISTING MOORING BARGE",
         "Maintenance Dredging of Dogleg Canal",
         "Kelley Park BAS - Dredging, Boat Ramp, Kayak Launch",
+        "a 10-foot space x 20-foot slip",
     ],
 )
 def test_unrelated_files_do_not_match(text):
@@ -327,6 +328,63 @@ def test_orm_ignores_other_actions():
         )
         == []
     )
+
+
+def test_applicant_name_is_removed_from_the_text():
+    notice = {
+        **RRS_NOTICE,
+        "applicantName": "Jane Sample",
+        "projectName": "Sample, Jane / SpaceX dock",
+        "description": "Jane Q. Sample proposes a dock. JANE  SAMPLE lives nearby.",
+        "applicantCompany": "Jane Sample",
+    }
+
+    (event,) = parse_rrs_notices(_rrs(notice), RULES)
+
+    assert event["project_name"] == "SpaceX dock"
+    assert event["description"] == "proposes a dock. lives nearby."
+    assert event["applicant_company"] == ""
+
+
+def test_configured_name_is_removed_from_every_source():
+    rules = RULES._replace(applicants=("Jane Sample",))
+    action = _action("SWG-2026-00001", "issued", name="Sample, Jane / Site 12",
+                     vdate="20260702", applicant="Jane Sample")
+    item = _item("SWG-2026-00002 (SpaceX / Jane Sample / SP)", "By Jane Sample.")
+
+    events = parse_orm_actions(_orm(action), rules) + parse_usace_feed(_feed(item), "SWG", rules)
+
+    assert events[0]["project_name"] == "Site 12"
+    assert len(events) == 2
+    assert not any(
+        "Jane" in e["project_name"] + e["description"] for e in events
+    )
+
+
+def test_company_in_the_name_field_is_kept_in_the_text():
+    company = "Space Exploration Technologies"
+    notice = {**RRS_NOTICE, "applicantName": company, "applicantCompany": company}
+
+    (event,) = parse_rrs_notices(_rrs(notice), RULES)
+
+    assert event["applicant_company"] == company
+
+
+def test_answers_without_any_entry_raise():
+    """The country always has open notices, and the search known files."""
+    with pytest.raises(ValueError):
+        parse_rrs_notices(_rrs(), RULES)
+    with pytest.raises(ValueError):
+        parse_orm_actions(_orm(), RULES)
+    with pytest.raises(ValueError):
+        parse_usace_feed(_feed(), "SWG", RULES)
+
+
+def test_rrs_error_status_raises():
+    body = json.dumps({"status": "Error", "data": {"publicNotices": [RRS_NOTICE]}})
+
+    with pytest.raises(ValueError):
+        parse_rrs_notices(body, RULES)
 
 
 @pytest.mark.parametrize("body", ["<html>", "{}", "[]", '{"status": "Error", "data": null}'])

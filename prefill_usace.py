@@ -3,13 +3,13 @@
 Run once before starting the bot (``python prefill_usace.py``) so that it
 announces only new notices, permits and wetland determinations instead of
 posting years of them on its first cycle. Notices still open for comment are
-left for the bot to post. On an empty table it also stores the message that
+left for the bot to post. The first run also stores the message that
 introduces the source and sums up the files already known.
 Safe to run again: events already posted keep their posting state, and the
 others the sources list are marked as posted, except open notices.
 
-With ``--if-empty`` it does nothing when the database already has USACE
-events. Docker Compose runs it that way before every bot start, so only the
+With ``--if-empty`` it does nothing once a prefill has finished, which the
+stored introduction shows; an interrupted one is completed. Docker Compose runs it that way before every bot start, so only the
 first start prefills, and events published while the bot is down are still
 announced.
 
@@ -28,7 +28,7 @@ import sys
 from src.bot.orchestrator import prefill_usace_events
 from src.core import config
 from src.core.logging import logger
-from src.data import init_db, usace_events
+from src.data import init_db, source_introductions
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,16 +36,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--if-empty",
         action="store_true",
-        help="do nothing if the database already has USACE events",
+        help="do nothing if a prefill has already finished",
     )
     args = parser.parse_args(argv)
 
     try:
         if args.if_empty:
             init_db(config.DB_PATH)
-            known = usace_events.count(config.DB_PATH)
-            if known:
-                logger.info(f"USACE prefill skipped: {known} event(s) already known")
+            if source_introductions.known(["usace"], config.DB_PATH):
+                logger.info("USACE prefill skipped: already done")
                 return 0
         marked = prefill_usace_events()
     except Exception:

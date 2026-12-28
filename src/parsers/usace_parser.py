@@ -25,11 +25,12 @@ An event is a dict with the keys ``event_key``
 ``latitude``, ``longitude`` and ``notice_id`` (the RRS id). Unknown values are
 ``""``, unknown coordinates ``None``.
 
-Applicants' personal names are used to match a file and then dropped: they
-never appear in an event.
+Applicants' personal names are used to match a file and then dropped, also
+from the project name, description and company. Links are left as they are.
 
 Unlike most parsers here, these raise ``ValueError`` on a body in another
-format, so that a maintenance page is not mistaken for "no notices".
+format or without a single entry, so that a maintenance page is not mistaken
+for "no notices".
 """
 
 from __future__ import annotations
@@ -140,6 +141,31 @@ def matches(
     return district == "MVN" and feed and _found(rules.louisiana_places, text)
 
 
+def _people(applicant: str, rules: MatchRules) -> list[str]:
+    """Personal names to keep out of an event: the configured ones and its own.
+
+    ORM appends the company (``Jane Sample-SpaceX``), so the part before it
+    counts too. A company in the applicant field is not a person.
+    """
+    own = [applicant, re.split(r"[-,]", applicant)[0].strip()]
+    own = [n for n in own if len(n.split()) in (2, 3) and not _found(rules.names, n)]
+    return [*own, *rules.applicants]
+
+
+def _without_people(text: str, people: list[str]) -> str:
+    """*text* without the names, as ``Jane Sample`` or ``Sample, Jane``."""
+    cleaned = text
+    for name in people:
+        words = [re.escape(word) for word in name.split()]
+        if not words:
+            continue
+        forward = r"(?:\s+\w\.?)?\s+".join(words)
+        backward = rf"{words[-1]},?\s+" + r"\s+".join(words[:-1])
+        for pattern in (forward, backward) if len(words) > 1 else (forward,):
+            cleaned = re.sub(rf"(?<!\w){pattern}(?!\w)", " ", cleaned, flags=re.IGNORECASE)
+    return text if cleaned == text else _text(cleaned).strip(" ,;:/-–—")
+
+
 def _event(number: str, kind: str, date: str, **fields) -> dict:
     return {
         "event_key": f"{number}:{kind}:{date}",
@@ -165,8 +191,8 @@ def _event(number: str, kind: str, date: str, **fields) -> dict:
 def _rrs_data(text: str) -> dict:
     payload = json.loads(text)  # JSONDecodeError is a ValueError
     data = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(data, dict):
-        raise ValueError("RRS response has no data")
+    if not isinstance(data, dict) or payload.get("status") != "Success":
+        raise ValueError("RRS response is not a success")
     return data
 
 
@@ -177,8 +203,8 @@ def _coordinates(longitude: float | None, latitude: float | None):
 def parse_rrs_notices(text: str, rules: MatchRules) -> list[dict]:
     """SpaceX's notices among all those open for comment."""
     notices = _rrs_data(text).get("publicNotices")
-    if not isinstance(notices, list):
-        raise ValueError("RRS response has no list of notices")
+    if not isinstance(notices, list) or not notices:
+        raise ValueError("RRS response has no notices")
 
     events = []
     for notice in notices:
@@ -197,16 +223,19 @@ def parse_rrs_notices(text: str, rules: MatchRules) -> list[dict]:
             coordinates=_coordinates(longitude, latitude),
         ):
             continue
+        people = _people(_text(notice.get("applicantName")), rules)
         place = [_text(notice.get("county")), "/".join(notice.get("state") or [])]
         events.append(
             _event(
                 number,
                 "notice",
                 date,
-                project_name=_text(notice.get("projectName")),
-                description=_text(notice.get("description")),
+                project_name=_without_people(_text(notice.get("projectName")), people),
+                description=_without_people(_text(notice.get("description")), people),
                 place=", ".join(part for part in place if part),
-                applicant_company=_text(notice.get("applicantCompany")),
+                applicant_company=_without_people(
+                    _text(notice.get("applicantCompany")), people
+                ),
                 comments_end=_text(notice.get("commentsEndDate"))[:10],
                 page_url=f"{RRS_PAGE_URL}?search={quote(_text(notice.get('daNumber')))}",
                 latitude=latitude,
@@ -246,8 +275,13 @@ def parse_usace_feed(text: str, district: str, rules: MatchRules) -> list[dict]:
     if channel is None:
         raise ValueError("USACE feed has no channel")
 
+    items = channel.findall("item")
+    if not items:
+        raise ValueError("USACE feed has no items")
+
     events: dict[str, dict] = {}
-    for item in channel.findall("item"):
+    people = _people("", rules)
+    for item in items:
         title, description = _text(item.findtext("title")), _plain(item.findtext("description"))
         number, date = file_number(title), _feed_date(item.findtext("pubDate"))
         if not number or not date:
@@ -258,8 +292,8 @@ def parse_usace_feed(text: str, district: str, rules: MatchRules) -> list[dict]:
             number,
             "notice",
             date,
-            project_name=_title_project(title),
-            description=description,
+            project_name=_without_people(_title_project(title), people),
+            description=_without_people(description, people),
             page_url=_text(item.findtext("link")),
         )
         events.setdefault(event["event_key"], event)
@@ -271,7 +305,7 @@ def parse_orm_actions(text: str, rules: MatchRules) -> list[dict]:
     payload = json.loads(text)
     results = payload.get("results") if isinstance(payload, dict) else None
     features = results.get("features") if isinstance(results, dict) else None
-    if not isinstance(features, list):
+    if not isinstance(features, list) or not features:
         raise ValueError("Permit database response has no features")
 
     events = []
@@ -298,7 +332,9 @@ def parse_orm_actions(text: str, rules: MatchRules) -> list[dict]:
                 number,
                 kind,
                 date,
-                project_name=project,
+                project_name=_without_people(
+                    project, _people(_text(action.get("applicant")), rules)
+                ),
                 permit_type=_text(action.get("permitType")),
                 document_url=_pdf_url(action.get("ajdUrl")),
                 page_url=ORM_PAGE_URL,

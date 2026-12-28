@@ -49,7 +49,8 @@ def answer(monkeypatch):
 
 
 def test_rrs_is_asked_for_every_notice_with_a_json_post(answer):
-    calls = answer(json.dumps({"status": "Success", "data": {"publicNotices": []}}))
+    other = {"daNumber": "SAJ-2024-04271", "startDate": "2026-12-28T00:00:00Z"}
+    calls = answer(json.dumps({"status": "Success", "data": {"publicNotices": [other]}}))
 
     assert usace_rrs_fetcher.fetch() == []
 
@@ -60,7 +61,7 @@ def test_rrs_is_asked_for_every_notice_with_a_json_post(answer):
 
 def test_orm_query_has_every_term_and_applicant(answer, monkeypatch):
     monkeypatch.setattr(config, "USACE_APPLICANT_NAMES", ("Jane Sample",))
-    calls = answer('{"results": {"features": []}}')
+    calls = answer('{"results": {"features": [{"properties": {"vtype": "wrda"}}]}}')
 
     assert usace_orm_fetcher.fetch() == []
 
@@ -88,6 +89,7 @@ def test_applicant_names_stay_out_of_the_log(answer, caplog):
     [
         "<html>maintenance</html>",
         '{"status": "Error", "data": null}',
+        '{"status": "Error", "data": {"publicNotices": []}, "results": {"features": []}}',
         '{"data": {"publicNotices": [null]}, "results": {"features": [null]}}',
     ],
 )
@@ -99,7 +101,7 @@ def test_unexpected_body_is_a_failed_fetch(answer, body):
 
 
 def test_feeds_use_their_district_host(answer):
-    calls = answer("<rss><channel></channel></rss>")
+    calls = answer("<rss><channel><item><title>Other</title></item></channel></rss>")
 
     assert [f.fetch() for f in usace_feed_fetchers] == [[], []]
     assert [url.split(".usace")[0] for _, url, _ in calls] == [
@@ -108,7 +110,7 @@ def test_feeds_use_their_district_host(answer):
 
 
 def test_notice_documents(answer):
-    calls = answer('{"data": {"urls": ["https://example.test/a.pdf"]}}')
+    calls = answer('{"status": "Success", "data": {"urls": ["https://example.test/a.pdf"]}}')
 
     assert UsaceNoticeDocuments("42").fetch() == ["https://example.test/a.pdf"]
     assert calls[0][2]["params"] == {"id": "42"}
