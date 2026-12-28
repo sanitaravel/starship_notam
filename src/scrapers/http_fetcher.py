@@ -30,6 +30,9 @@ class HttpFetcher(ABC):
     #: Extra request headers, if the source needs any.
     headers: dict | None = None
 
+    #: The query must stay out of the log (request errors quote the full URL).
+    private_params: bool = False
+
     @property
     @abstractmethod
     def url(self) -> str:
@@ -37,6 +40,10 @@ class HttpFetcher(ABC):
 
     def params(self) -> dict | None:
         """Query parameters for the request; none by default."""
+        return None
+
+    def json_body(self) -> dict | None:
+        """JSON to POST instead of sending a GET; none by default."""
         return None
 
     @abstractmethod
@@ -52,16 +59,26 @@ class HttpFetcher(ABC):
         return f"{len(result)} item(s)"
 
     def fetch(self):
-        """GET :attr:`url` and return the parsed result, or :meth:`failure`."""
+        """Request :attr:`url` and return the parsed result, or :meth:`failure`."""
         url = self.url
         logger.info("Fetching %s from %s", self.name, url)
+        options = {
+            "params": self.params(), "headers": self.headers, "timeout": self.timeout
+        }
+        body = self.json_body()
         try:
-            response = requests.get(
-                url, params=self.params(), headers=self.headers, timeout=self.timeout
-            )
+            if body is None:
+                response = requests.get(url, **options)
+            else:
+                response = requests.post(url, json=body, **options)
             response.raise_for_status()
-        except requests.RequestException:
-            logger.exception("Failed to fetch %s from %s", self.name, url)
+        except requests.RequestException as e:
+            if self.private_params:
+                logger.error(
+                    "Failed to fetch %s from %s: %s", self.name, url, type(e).__name__
+                )
+            else:
+                logger.exception("Failed to fetch %s from %s", self.name, url)
             return self.failure()
 
         result = self.parse(response.text)
