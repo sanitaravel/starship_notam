@@ -26,7 +26,9 @@ from src.data import (
     regulations_gov_documents,
     road_alerts,
     sec_edgar_filings,
+    source_introductions,
     starship_documentaries,
+    usace_events,
     uscg_bnm_notices,
     uscg_lnm_notices,
 )
@@ -90,6 +92,24 @@ REGULATIONS_GOV_DOCUMENT = {
     "fr_doc_num": "2026-20963",
     "posted_date": "2026-10-14T04:00:00Z",
     "comment_end_date": "2026-12-01T04:59:59Z",
+}
+
+USACE_EVENT = {
+    "event_key": "MVN-2026-00521:notice:2026-12-28",
+    "file_number": "MVN-2026-00521",
+    "kind": "notice",
+    "event_date": "2026-12-28",
+    "region": "louisiana",
+    "project_name": "SpaceX wharf",
+    "description": "A Gulf wharf.",
+    "place": "Vermilion Parish, LA",
+    "applicant_company": "",
+    "permit_type": "",
+    "comments_end": "2027-01-27",
+    "document_url": "",
+    "page_url": "https://example.test/n",
+    "latitude": 29.54568,
+    "longitude": -92.30988,
 }
 
 SEC_EDGAR_FILING = {
@@ -197,6 +217,12 @@ CASES = [
      "federal_register_documents", "document_number", EXPECTED_FR),
     (regulations_gov_documents.save, REGULATIONS_GOV_DOCUMENT,
      "regulations_gov_documents", "document_id", EXPECTED_REGULATIONS_GOV),
+    (usace_events.save, USACE_EVENT,
+     "usace_events", "event_key",
+     "fa4e13b4d6a936a046d512a478df791e0676ba81bc20c6677b0563b592d1a6cd"),
+    (source_introductions.save, {"source": "usace", "text": "hello"},
+     "source_introductions", "source",
+     "fe63cf9369e847eaac71392cbe7f78a0e9cab4dc2f21e96af4ce478e3ac7bb1b"),
     (sec_edgar_filings.save, SEC_EDGAR_FILING,
      "sec_edgar_filings", "accession_number", EXPECTED_SEC_EDGAR),
     (starship_documentaries.save, STARSHIP_DOCUMENTARY,

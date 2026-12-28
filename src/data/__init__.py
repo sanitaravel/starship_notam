@@ -23,9 +23,11 @@ from src.data.notam_repo import (
 from src.data.regulations_gov_repo import regulations_gov_documents
 from src.data.schema import init_db
 from src.data.sec_edgar_repo import sec_edgar_filings
+from src.data.source_introductions_repo import source_introductions
 from src.data.starbase_repo import beach_alerts, road_alerts
 from src.data.starship_doc_repo import starship_documentaries
 from src.data.telegram_chats_repo import telegram_chats, telegram_deliveries
+from src.data.usace_repo import is_same_event, usace_events
 from src.data.uscg_bnm_repo import uscg_bnm_notices
 from src.data.uscg_lnm_repo import uscg_lnm_notices
 
@@ -43,6 +45,8 @@ __all__ = [
     "federal_register_documents",
     "regulations_gov_documents",
     "sec_edgar_filings",
+    "is_same_event",
+    "usace_events",
     "uscg_bnm_notices",
     "uscg_lnm_notices",
     "amsa_navarea_warnings",
@@ -50,6 +54,7 @@ __all__ = [
     "starship_documentaries",
     "beach_alerts",
     "road_alerts",
+    "source_introductions",
     "telegram_chats",
     "telegram_deliveries",
 ]

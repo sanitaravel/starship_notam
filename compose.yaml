@@ -62,7 +62,8 @@ services:
       retries: 12
 
   # Records the COMPASS files, Federal Register and Regulations.gov documents,
-  # SEC EDGAR filings, USCG BNM and LNM items, NAVAREA X and IV warnings and Starship documentary episodes already online as posted, so the
+  # SEC EDGAR filings, USCG BNM and LNM items, NAVAREA X and IV warnings, USACE permits (except notices still open for
+  # comment) and Starship documentary episodes already online as posted, so the
   # bot announces only new ones. --if-empty makes each script a no-op once its table has rows.
   prefill:
     <<: *app
@@ -78,6 +79,7 @@ services:
         && python prefill_uscg_lnm.py --if-empty
         && python prefill_amsa_navarea.py --if-empty
         && python prefill_nga_navarea.py --if-empty
+        && python prefill_usace.py --if-empty
         && python prefill_starship_doc.py --if-empty
     restart: "no"
     depends_on:

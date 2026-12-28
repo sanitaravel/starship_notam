@@ -23,6 +23,12 @@ from src.scrapers.regulations_gov_fetcher import (
 from src.scrapers.sec_edgar_fetcher import sec_edgar_filings_fetcher
 from src.scrapers.starbase_fetcher import starbase_status_fetcher
 from src.scrapers.starship_doc_fetcher import starship_documentary_fetcher
+from src.scrapers.usace_fetcher import (
+    UsaceNoticeDocuments,
+    usace_feed_fetchers,
+    usace_orm_fetcher,
+    usace_rrs_fetcher,
+)
 from src.scrapers.uscg_bnm_fetcher import uscg_bnm_fetchers
 from src.scrapers.uscg_lnm_fetcher import UscgLnmLayerFetcher, uscg_lnm_index
 
@@ -39,6 +45,10 @@ __all__ = [
     "RegulationsGovFiles",
     "sec_edgar_filings_fetcher",
     "starship_documentary_fetcher",
+    "usace_rrs_fetcher",
+    "UsaceNoticeDocuments",
+    "usace_feed_fetchers",
+    "usace_orm_fetcher",
     "uscg_bnm_fetchers",
     "uscg_lnm_index",
     "UscgLnmLayerFetcher",

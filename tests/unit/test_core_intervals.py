@@ -28,6 +28,8 @@ def test_defaults():
         "uscg_lnm": 10,
         "amsa_navarea": 10,
         "nga_navarea": 10,
+        "usace_notices": 30,
+        "usace_permits": 360,
         "starship_doc": 5,
         "starbase": 5,
     }

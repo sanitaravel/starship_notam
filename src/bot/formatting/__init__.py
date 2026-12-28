@@ -24,6 +24,9 @@ maritime warnings):
     amsa_navarea      format_amsa_navarea_warning(item) -> str
     nga_navarea       format_nga_navarea_warning(item) -> str
     starship_doc      format_starship_documentary(item) -> str
+    usace             format_usace_event(item) -> str
+                      format_usace_introduction(events) -> str
+    source_introduction  format_source_introduction(name, ...) -> str
 """
 
 from src.bot.formatting.amsa_navarea import format_amsa_navarea_warning
@@ -38,6 +41,7 @@ from src.bot.formatting.nga_navarea import format_nga_navarea_warning
 from src.bot.formatting.notam import _CAPTION_LIMIT, build_notam_caption
 from src.bot.formatting.regulations_gov import format_regulations_gov_document
 from src.bot.formatting.sec_edgar import format_sec_edgar_filing
+from src.bot.formatting.source_introduction import format_source_introduction
 from src.bot.formatting.starbase import (
     DEST_TRANSLATION,
     format_beach_alert,
@@ -45,6 +49,7 @@ from src.bot.formatting.starbase import (
     translate_place,
 )
 from src.bot.formatting.starship_doc import format_starship_documentary
+from src.bot.formatting.usace import format_usace_event, format_usace_introduction
 from src.bot.formatting.uscg_bnm import format_uscg_bnm_notice
 from src.bot.formatting.uscg_lnm import format_uscg_lnm_notice
 
@@ -61,10 +66,13 @@ __all__ = [
     "format_regulations_gov_document",
     "format_road_alert",
     "format_sec_edgar_filing",
+    "format_usace_event",
+    "format_usace_introduction",
     "format_uscg_bnm_notice",
     "format_uscg_lnm_notice",
     "format_amsa_navarea_warning",
     "format_nga_navarea_warning",
+    "format_source_introduction",
     "format_starship_documentary",
     "translate_place",
 ]
